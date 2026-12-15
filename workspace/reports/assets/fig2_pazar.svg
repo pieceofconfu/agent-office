@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520" role="img" aria-label="Küresel elektronik raf etiketi pazar büyüklüğü">
+  <rect width="900" height="520" fill="#ffffff"/>
+  <text x="60" y="46" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700" fill="#0F2A44">Küresel elektronik raf etiketi pazarı</text>
+  <text x="60" y="74" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#5B6770">Pazar büyüklüğü, milyar ABD doları</text>
+  <line x1="120" y1="110" x2="120" y2="420" stroke="#C9D1D8" stroke-width="1"/>
+  <line x1="120" y1="420" x2="820" y2="420" stroke="#C9D1D8" stroke-width="1"/>
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#5B6770">
+    <text x="108" y="424" text-anchor="end">0</text>
+    <text x="108" y="352" text-anchor="end">1,0</text>
+    <text x="108" y="280" text-anchor="end">2,0</text>
+    <text x="108" y="208" text-anchor="end">3,0</text>
+    <text x="108" y="136" text-anchor="end">4,0</text>
+  </g>
+  <g>
+    <rect x="260" y="278" width="170" height="142" rx="6" fill="#1F7A8C"/>
+    <rect x="560" y="148" width="170" height="272" rx="6" fill="#0F2A44"/>
+  </g>
+  <g font-family="Segoe UI, Arial, sans-serif" text-anchor="middle">
+    <text x="345" y="256" font-size="26" font-weight="700" fill="#1F7A8C">1,97</text>
+    <text x="645" y="126" font-size="26" font-weight="700" fill="#0F2A44">3,78</text>
+    <text x="345" y="450" font-size="16" fill="#0F2A44">2025</text>
+    <text x="645" y="450" font-size="16" fill="#0F2A44">2030</text>
+  </g>
+  <path d="M 360 230 C 470 210, 540 190, 620 170" fill="none" stroke="#E07A5F" stroke-width="3" stroke-dasharray="7 6"/>
+  <polygon points="620,170 608,166 612,180" fill="#E07A5F"/>
+  <text x="470" y="205" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="600" fill="#B4532A">CAGR %13,9</text>
+  <text x="60" y="500" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#7A8791">Kaynak: Mordor Intelligence (2025). 2025–2030 dönemi yıllık bileşik büyüme oranı %13,9.</text>
+</svg>

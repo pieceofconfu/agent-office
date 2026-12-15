@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520" role="img" aria-label="Türkiye'de elektronik raf etiketi liste fiyatları">
+  <rect width="900" height="520" fill="#ffffff"/>
+  <text x="60" y="46" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700" fill="#0F2A44">Türkiye'de elektronik raf etiketi liste fiyatları</text>
+  <text x="60" y="74" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#5B6770">Aralık 2026 · KDV dahil · tek adet · TL</text>
+  <line x1="230" y1="100" x2="230" y2="440" stroke="#C9D1D8" stroke-width="1"/>
+  <line x1="230" y1="440" x2="830" y2="440" stroke="#C9D1D8" stroke-width="1"/>
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#5B6770">
+    <text x="230" y="466" text-anchor="middle">0</text>
+    <text x="380" y="466" text-anchor="middle">1.000</text>
+    <text x="530" y="466" text-anchor="middle">2.000</text>
+    <text x="680" y="466" text-anchor="middle">3.000</text>
+    <text x="830" y="466" text-anchor="middle">4.000</text>
+  </g>
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#0F2A44">
+    <text x="210" y="132" text-anchor="end">2,9 inç</text>
+    <text x="210" y="204" text-anchor="end">3,5 inç</text>
+    <text x="210" y="276" text-anchor="end">4,2 inç</text>
+    <text x="210" y="348" text-anchor="end">5,8 inç</text>
+    <text x="210" y="420" text-anchor="end">7,5 inç</text>
+  </g>
+  <g>
+    <rect x="230" y="108" width="101" height="36" rx="4" fill="#1F7A8C"/>
+    <rect x="230" y="180" width="136" height="36" rx="4" fill="#1F7A8C"/>
+    <rect x="230" y="252" width="228" height="36" rx="4" fill="#1F7A8C"/>
+    <rect x="230" y="324" width="440" height="36" rx="4" fill="#0F2A44"/>
+    <rect x="230" y="396" width="519" height="36" rx="4" fill="#0F2A44"/>
+  </g>
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="600" fill="#0F2A44">
+    <text x="343" y="132">676 TL</text>
+    <text x="378" y="204">910 TL</text>
+    <text x="470" y="276">1.518 TL</text>
+    <text x="682" y="348">2.930 TL</text>
+    <text x="761" y="420">3.458 TL</text>
+  </g>
+  <text x="60" y="500" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#7A8791">Kaynak: TY Bilgisayar (2026) ürün liste fiyatları. 1,54–13,3 inç tüm modellerde aralık 469–13.698 TL'dir.</text>
+</svg>
