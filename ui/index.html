@@ -2,535 +2,132 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ajan Ofisi</title>
-<link rel="icon" type="image/x-icon" href="/icon.ico?v=2">
-<link rel="shortcut icon" type="image/x-icon" href="/icon.ico?v=2">
-<style>
-  :root{
-    --bg:#070d18; --panel:#0b1322; --panel2:#0f1c33; --line:#243149;
-    --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8;
-  }
-  *{box-sizing:border-box}
-  html,body{height:100%}
-  body{
-    margin:0; background:var(--bg); color:var(--text);
-    font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;
-    display:flex; flex-direction:column; overflow:hidden;
-  }
-  /* ---------------- header ---------------- */
-  header{
-    height:62px; flex:none; display:flex; align-items:center; gap:14px;
-    padding:0 20px; background:linear-gradient(180deg,#0b1424,#08101d);
-    border-bottom:1px solid var(--line);
-  }
-  .brand{display:flex; align-items:baseline; gap:10px; font-size:18px}
-  .brand b{letter-spacing:.02em}
-  .brand .sub{font-size:11.5px; color:var(--muted)}
-  .hdr-right{margin-left:auto; display:flex; align-items:center; gap:14px}
-  #summary{font-size:12px; color:var(--muted)}
-  .badge{
-    font-size:11px; font-weight:700; letter-spacing:.08em; padding:4px 10px;
-    border-radius:999px; border:1px solid var(--line); color:var(--muted);
-    background:#0a1322;
-  }
-  .badge.live{color:#86efac; border-color:#14532d; background:#052e1a}
-  .badge.demo{color:#fcd34d; border-color:#3f2f08; background:#241a05}
-  .hint{font-size:11px; color:#fcd34d; opacity:.9}
-  .conn{font-size:12px; color:var(--muted)}
-  .conn.ok{color:#86efac}
-  .conn.bad{color:#fca5a5}
-  #clock{font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums}
-  /* ---------------- layout ---------------- */
-  main{flex:1; display:flex; min-height:0}
-  .office{
-    flex:1; min-width:0; overflow:auto; position:relative;
-    background:
-      radial-gradient(900px 420px at 20% 0%, rgba(56,189,248,.08), transparent 60%),
-      radial-gradient(700px 380px at 85% 15%, rgba(167,139,250,.07), transparent 60%),
-      linear-gradient(180deg,#081120 0%,#060c16 70%,#050a12 100%);
-  }
-  .office::before{
-    content:""; position:absolute; inset:0; pointer-events:none;
-    background-image:
-      linear-gradient(rgba(56,189,248,.035) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(56,189,248,.035) 1px, transparent 1px);
-    background-size:44px 44px;
-    mask-image:linear-gradient(180deg, transparent, #000 18%, #000 72%, transparent);
-  }
-  .floor{
-    position:absolute; left:0; right:0; bottom:0; height:120px; pointer-events:none;
-    background:linear-gradient(180deg, transparent, rgba(56,189,248,.05));
-    border-top:1px solid rgba(56,189,248,.08);
-  }
-  .desks{
-    position:relative; z-index:1;
-    display:grid; grid-template-columns:repeat(auto-fill,minmax(252px,1fr));
-    gap:26px; padding:34px 34px 90px; align-content:start;
-  }
-  /* ---------------- desk ---------------- */
-  .desk{
-    --c:#38bdf8; --sc:#64748b;
-    position:relative; cursor:pointer; border-radius:18px; padding:14px 15px 16px;
-    background:linear-gradient(180deg, rgba(18,32,58,.96), rgba(11,20,36,.96));
-    border:1px solid var(--line);
-    box-shadow:0 14px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.03);
-    transition:transform .18s ease, border-color .18s ease, box-shadow .18s ease;
-    display:flex; flex-direction:column; min-height:206px;
-  }
-  .desk:hover{transform:translateY(-3px); border-color:#334155}
-  .desk.selected{border-color:var(--accent); box-shadow:0 0 0 2px rgba(56,189,248,.25), 0 16px 34px rgba(0,0,0,.4)}
-  .desk .bubble{
-    min-height:36px; max-height:46px; overflow:hidden; margin-bottom:12px;
-    background:#091220; border:1px solid #1b2a44; border-radius:10px;
-    padding:6px 9px; font-size:11.5px; line-height:1.35; color:#cbd5e1;
-    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
-  }
-  .desk .avatar{
-    width:62px; height:62px; margin:0 auto 9px; border-radius:50%;
-    display:grid; place-items:center; font-size:30px; background:#0a1424;
-    border:2px solid var(--c); box-shadow:0 0 0 4px rgba(56,189,248,.06);
-    transition:box-shadow .25s ease;
-  }
-  .desk .name{font-weight:700; font-size:14.5px; text-align:center}
-  .desk .role{font-size:11.5px; color:var(--muted); text-align:center; margin-top:2px}
-  .desk .pill{
-    margin:11px auto 0; display:inline-flex; align-items:center; gap:6px;
-    padding:4px 11px; border-radius:999px; background:#0a1322;
-    border:1px solid var(--line); font-size:11.5px; color:#cbd5e1;
-  }
-  .desk .dot{width:8px; height:8px; border-radius:50%; background:var(--sc)}
-  .desk .q{color:#fbbf24; font-weight:700}
-  /* durum animasyonlari */
-  .desk.s-thinking .avatar{animation:pulseBlue 1.5s ease-in-out infinite}
-  .desk.s-tool .avatar{animation:pulsePurple 1.1s ease-in-out infinite}
-  .desk.s-done .avatar{box-shadow:0 0 0 4px rgba(34,197,94,.16), 0 0 22px rgba(34,197,94,.25)}
-  .desk.s-error .avatar{box-shadow:0 0 0 4px rgba(239,68,68,.16), 0 0 22px rgba(239,68,68,.25)}
-  .desk.s-error{border-color:#7f1d1d}
-  .desk.s-queued .dot{animation:blink 1s steps(2) infinite}
-  .desk.busy .bubble{border-color:#2b3f63}
-  @keyframes pulseBlue{
-    0%,100%{box-shadow:0 0 0 4px rgba(56,189,248,.08)}
-    50%{box-shadow:0 0 0 10px rgba(56,189,248,.18), 0 0 26px rgba(56,189,248,.35)}
-  }
-  @keyframes pulsePurple{
-    0%,100%{box-shadow:0 0 0 4px rgba(167,139,250,.10)}
-    50%{box-shadow:0 0 0 9px rgba(167,139,250,.20), 0 0 26px rgba(167,139,250,.38)}
-  }
-  @keyframes blink{50%{opacity:.25}}
-  /* ---------------- side panel ---------------- */
-  .panel{
-    --c:#38bdf8;
-    width:400px; min-width:340px; flex:none; background:var(--panel);
-    border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0;
-  }
-  .p-head{display:flex; align-items:center; gap:12px; padding:15px 16px; border-bottom:1px solid var(--line)}
-  .p-avatar{
-    width:46px; height:46px; flex:none; border-radius:50%; display:grid; place-items:center;
-    font-size:22px; background:#0a1424; border:2px solid var(--c);
-  }
-  .p-meta h2{margin:0; font-size:15.5px}
-  .p-meta .role{font-size:11.5px; color:var(--muted); margin-top:2px}
-  .p-status{
-    padding:7px 16px; font-size:12px; font-weight:600; border-bottom:1px solid var(--line);
-    background:#081120; color:var(--muted);
-  }
-  .p-body{flex:1; overflow:auto; padding:13px 14px; display:flex; flex-direction:column; gap:12px}
-  .p-section h3, details.p-section>summary{
-    font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted);
-    margin:0 0 6px; font-weight:600;
-  }
-  details.p-section{border:1px solid var(--line); border-radius:10px; background:#0a1322; padding:8px 10px}
-  details.p-section>summary{cursor:pointer; list-style:none; margin:0}
-  details.p-section[open]>summary{margin-bottom:6px}
-  summary::-webkit-details-marker{display:none}
-  .box{background:#0a1322; border:1px solid var(--line); border-radius:10px; padding:9px 10px}
-  #pPrompt{font-size:12px; color:#cbd5e1; max-height:92px; overflow:auto; white-space:pre-wrap; word-break:break-word}
-  #pTools,#pLogs,#pOutput{font-size:11.5px; line-height:1.5; color:#cbd5e1; overflow:auto}
-  #pTools{max-height:150px}
-  #pLogs{max-height:210px; font-family:ui-monospace,Consolas,"Courier New",monospace; white-space:pre-wrap; word-break:break-word}
-  #pOutput{max-height:240px; white-space:pre-wrap; word-break:break-word}
-  .log-line{white-space:pre-wrap; word-break:break-word}
-  .lv-tool{color:#c4b5fd} .lv-text{color:#7dd3fc} .lv-error{color:#fca5a5}
-  .lv-status{color:#86efac} .lv-prompt{color:#fcd34d} .lv-queue{color:#fbbf24}
-  .tool-item{padding:4px 0; border-bottom:1px dashed #1c2940; font-size:11.5px}
-  .tool-item:last-child{border-bottom:0}
-  .tool-item b{color:#c4b5fd; font-weight:600}
-  .muted{color:var(--muted)}
-  .p-actions{display:flex; align-items:center; gap:10px; padding:10px 14px; border-top:1px solid var(--line)}
-  #pSession{font-size:10.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-  button{font-family:inherit; cursor:pointer}
-  .ghost{
-    background:#0a1322; color:#cbd5e1; border:1px solid var(--line);
-    border-radius:8px; padding:7px 12px; font-size:12px;
-  }
-  .ghost:hover{border-color:#3b4a63; color:#fff}
-  /* ---------------- composer ---------------- */
-  .composer{
-    flex:none; display:flex; gap:12px; align-items:flex-end;
-    padding:12px 16px; background:var(--panel); border-top:1px solid var(--line);
-  }
-  textarea{
-    flex:1; height:60px; resize:none; font-family:inherit; font-size:13px; color:var(--text);
-    background:#070f1c; border:1px solid var(--line); border-radius:11px; padding:10px 12px; outline:none;
-  }
-  textarea:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(56,189,248,.12)}
-  textarea::placeholder{color:#5b6b84}
-  .controls{display:flex; flex-direction:column; gap:7px; align-items:stretch; min-width:190px}
-  select{
-    background:#070f1c; color:var(--text); border:1px solid var(--line); border-radius:8px;
-    padding:7px 8px; font-size:12px; font-family:inherit; outline:none;
-  }
-  .controls label{font-size:11.5px; color:var(--muted); display:flex; align-items:center; gap:6px}
-  #send{
-    background:var(--accent); color:#04121f; font-weight:700; border:none;
-    padding:9px 16px; border-radius:9px; font-size:13px;
-  }
-  #send:hover{background:#7dd3fc}
-  #send:disabled{opacity:.55; cursor:default}
-  /* ---------------- toast ---------------- */
-  #toast{
-    position:fixed; left:50%; bottom:96px; transform:translate(-50%,12px);
-    background:#0f2236; border:1px solid #2b4a6b; color:#dbeafe;
-    padding:9px 16px; border-radius:10px; font-size:12.5px; opacity:0;
-    pointer-events:none; transition:.22s ease; z-index:50; box-shadow:0 10px 30px rgba(0,0,0,.4);
-  }
-  #toast.show{opacity:1; transform:translate(-50%,0)}
-  #toast.bad{border-color:#7f1d1d; color:#fecaca}
-  /* ---------------- responsive ---------------- */
-  @media (max-width:920px){
-    main{flex-direction:column}
-    .panel{width:auto; min-width:0; height:46%; border-left:0; border-top:1px solid var(--line)}
-    .desks{padding:22px; gap:18px}
-  }
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070d18">
+<meta name="description" content="Ajan Ofisi v2 — ajanların masalarında çalıştığı, boştayken dolaştığı canlı ofis sahnesi.">
+<title>Ajan Ofisi v2</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/x-icon" href="/icon.ico">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ajan Ofisi">
+<link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">🏢</span>
+      <span class="brand-text"><b>Ajan Ofisi</b><span class="sub">canlı ofis</span></span>
+    </div>
+    <div class="top-right">
+      <span id="summary" class="muted">—</span>
+      <span id="modeBadge" class="badge">DEMO</span>
+      <span id="conn" class="conn">● bağlanıyor…</span>
+      <span id="clock" class="clock"></span>
+      <button id="installBtn" class="ghost sm hidden" type="button">Kur</button>
+    </div>
+  </header>
 
-<header>
-  <div class="brand">🏢 <b>Ajan Ofisi</b> <span class="sub">sanal ajan çalışma alanı</span></div>
-  <div class="hdr-right">
-    <span id="summary" class="muted">—</span>
-    <span id="modeBadge" class="badge">DEMO</span>
-    <span id="modeHint" class="hint"></span>
-    <span id="conn" class="conn">● bağlanıyor…</span>
-    <span id="clock"></span>
-  </div>
-</header>
+  <main class="workspace">
+    <section class="stage" id="stage" aria-label="Ofis sahnesi">
+      <canvas id="scene"></canvas>
 
-<main>
-  <section class="office">
-    <div class="floor"></div>
-    <div id="desks" class="desks"></div>
-  </section>
+      <div class="scene-tools" aria-label="Kamera">
+        <button type="button" data-cam="in" title="Yakınlaş" aria-label="Yakınlaş">+</button>
+        <button type="button" data-cam="out" title="Uzaklaş" aria-label="Uzaklaş">−</button>
+        <button type="button" data-cam="fit" title="Tüm ofisi göster" aria-label="Tüm ofisi göster">⤢</button>
+      </div>
 
-  <aside class="panel" id="panel">
-    <div class="p-head">
-      <div class="p-avatar" id="pAvatar">🤖</div>
-      <div class="p-meta">
-        <h2 id="pName">Ajan</h2>
-        <div class="role" id="pRole">—</div>
+      <div class="minimap" id="minimapWrap" aria-label="Ofis genel görünümü">
+        <div class="minimap-head">
+          <span>Ofis genel görünümü</span>
+          <span id="miniCount" class="muted"></span>
+          <button id="miniToggle" class="mini-toggle" type="button" aria-label="Minimap'i daralt" title="Daralt / genişlet">−</button>
+        </div>
+        <canvas id="minimap"></canvas>
+        <div class="minimap-foot">Tıkla → kamerayı oraya götür</div>
+      </div>
+
+      <div id="mobileHint" class="mobile-hint">Ajana dokun → detay</div>
+    </section>
+
+    <aside class="panel" id="panel" aria-label="Ajan detayı">
+      <div class="panel-grip" aria-hidden="true"><span></span></div>
+      <div class="p-head">
+        <div class="p-avatar" id="pAvatar">🤖</div>
+        <div class="p-meta">
+          <h2 id="pName">Ajan</h2>
+          <div class="role" id="pRole">—</div>
+        </div>
+        <button id="panelClose" class="ghost icon-btn" type="button" aria-label="Paneli kapat">✕</button>
+      </div>
+      <div class="p-status" id="pStatus">Boşta</div>
+
+      <div class="p-chips" id="pChips"></div>
+
+      <div class="p-body">
+        <section class="p-section">
+          <h3>Son prompt</h3>
+          <div class="box" id="pPrompt">—</div>
+        </section>
+        <details class="p-section" open>
+          <summary>Araç çağrıları <span id="pToolsCount" class="muted"></span></summary>
+          <div id="pTools" class="box"></div>
+        </details>
+        <details class="p-section" open>
+          <summary>Günlük</summary>
+          <div id="pLogs" class="box"></div>
+        </details>
+        <details class="p-section" open>
+          <summary>Çıktı</summary>
+          <div id="pOutput" class="box"></div>
+        </details>
+      </div>
+
+      <div class="p-actions">
+        <button id="composeBtn" class="ghost mobile-only" type="button">Görev yaz</button>
+        <button id="clearBtn" class="ghost" type="button">Paneli temizle</button>
+        <span id="pSession" class="muted"></span>
+      </div>
+    </aside>
+
+    <div class="sheet-backdrop" id="backdrop" hidden></div>
+  </main>
+
+  <footer class="composer" id="composer">
+    <div class="composer-row">
+      <textarea id="prompt" rows="1" placeholder="Bir görev yaz…  (Ctrl+Enter ile gönder)" autocomplete="off"></textarea>
+      <div class="composer-controls">
+        <label class="target-label">
+          <span class="target-cap">Hedef</span>
+          <select id="target" aria-label="Hedef ajan"></select>
+        </label>
+        <label class="check"><input type="checkbox" id="allAgents"> <span>Tümüne</span></label>
+        <button id="send" type="button">Gönder</button>
       </div>
     </div>
-    <div class="p-status" id="pStatus">Boşta</div>
-    <div class="p-body">
-      <section class="p-section">
-        <h3>Son prompt</h3>
-        <div class="box" id="pPrompt">—</div>
-      </section>
-      <details class="p-section" open>
-        <summary>Araç çağrıları <span id="pToolsCount" class="muted"></span></summary>
-        <div id="pTools"></div>
-      </details>
-      <details class="p-section" open>
-        <summary>Günlük</summary>
-        <div id="pLogs"></div>
-      </details>
-      <details class="p-section" open>
-        <summary>Çıktı</summary>
-        <div id="pOutput"></div>
-      </details>
+  </footer>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<div id="authGate" class="gate hidden" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+  <form class="gate-card" id="gateForm">
+    <h2 id="gateTitle">Erişim anahtarı</h2>
+    <p>Bu ofis ağ üzerinden açıldı. Devam etmek için sunucunun yazdırdığı anahtarı gir.</p>
+    <input id="gateToken" type="password" placeholder="Erişim anahtarı" autocomplete="current-password" required>
+    <div class="gate-actions">
+      <button type="submit">Bağlan</button>
+      <span id="gateError" class="gate-error" role="alert"></span>
     </div>
-    <div class="p-actions">
-      <button id="clearBtn" class="ghost">Paneli temizle</button>
-      <span id="pSession" class="muted"></span>
-    </div>
-  </aside>
-</main>
+  </form>
+</div>
 
-<footer class="composer">
-  <textarea id="prompt" placeholder="Ajana bir görev yaz…  (Ctrl+Enter ile gönder)"></textarea>
-  <div class="controls">
-    <select id="target"></select>
-    <label><input type="checkbox" id="allAgents"> Tümüne gönder</label>
-    <button id="send">Gönder</button>
-  </div>
-</footer>
+<noscript><div class="noscript">Ajan Ofisi için JavaScript gerekli.</div></noscript>
 
-<div id="toast"></div>
-
-<script>
-(() => {
-  const $ = (sel) => document.querySelector(sel);
-  let officeState = { mode: "demo", agents: [] };
-  let selected = null;
-  const deskEls = new Map();
-  const panelSigs = { prompt: "", tools: "", logs: "", output: "" };
-  let toastTimer = null;
-
-  const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  }[c]));
-
-  function toast(message, bad = false) {
-    const el = $("#toast");
-    el.textContent = message;
-    el.className = "show" + (bad ? " bad" : "");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.className = ""; }, 2600);
-  }
-
-  function setConn(ok) {
-    const el = $("#conn");
-    el.textContent = ok ? "● bağlı" : "● bağlantı yok";
-    el.className = "conn " + (ok ? "ok" : "bad");
-  }
-
-  async function fetchState() {
-    try {
-      const res = await fetch("/api/state", { cache: "no-store" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      officeState = await res.json();
-      setConn(true);
-      render();
-    } catch (err) {
-      setConn(false);
-    }
-  }
-
-  function render() {
-    const agents = officeState.agents || [];
-    if (!agents.length) return;
-    if (!selected || !agents.some((a) => a.id === selected)) selected = agents[0].id;
-
-    const modeBadge = $("#modeBadge");
-    modeBadge.textContent = officeState.mode === "live" ? "CANLI" : "DEMO";
-    modeBadge.className = "badge " + (officeState.mode === "live" ? "live" : "demo");
-    $("#modeHint").textContent =
-      officeState.mode === "live" ? "" : "canlı için --mode live";
-
-    const busy = agents.filter((a) => a.busy).length;
-    $("#summary").textContent = `${agents.length} ajan • ${busy} çalışıyor`;
-
-    renderDesks(agents);
-    renderTargets(agents);
-    renderPanel(agents);
-  }
-
-  function ensureDesks(agents) {
-    const wrap = $("#desks");
-    for (const agent of agents) {
-      if (deskEls.has(agent.id)) continue;
-      const el = document.createElement("article");
-      el.className = "desk";
-      el.dataset.id = agent.id;
-      el.innerHTML = `
-        <div class="bubble"></div>
-        <div class="avatar">${escapeHtml(agent.avatar)}</div>
-        <div class="name"></div>
-        <div class="role"></div>
-        <div class="pill"><span class="dot"></span><span class="ptext"></span><span class="q"></span></div>`;
-      el.addEventListener("click", () => selectAgent(agent.id));
-      wrap.appendChild(el);
-      deskEls.set(agent.id, el);
-    }
-  }
-
-  function renderDesks(agents) {
-    ensureDesks(agents);
-    for (const agent of agents) {
-      const el = deskEls.get(agent.id);
-      if (!el) continue;
-      el.className = [
-        "desk",
-        "s-" + agent.status,
-        agent.id === selected ? "selected" : "",
-        agent.busy ? "busy" : ""
-      ].filter(Boolean).join(" ");
-      el.style.setProperty("--c", agent.color);
-      el.style.setProperty("--sc", agent.status_color);
-      el.querySelector(".bubble").textContent =
-        agent.status === "idle" ? "Boşta — görev bekliyor" : (agent.activity || agent.status_label);
-      el.querySelector(".name").textContent = agent.name;
-      el.querySelector(".role").textContent = agent.role;
-      el.querySelector(".ptext").textContent = agent.status_label;
-      el.querySelector(".q").textContent = agent.queue > 0 ? "+" + agent.queue : "";
-    }
-  }
-
-  function renderTargets(agents) {
-    const sel = $("#target");
-    const ids = agents.map((a) => a.id).join("|");
-    if (sel.dataset.ids !== ids) {
-      sel.innerHTML = "";
-      for (const agent of agents) {
-        const opt = document.createElement("option");
-        opt.value = agent.id;
-        opt.textContent = agent.name;
-        sel.appendChild(opt);
-      }
-      sel.dataset.ids = ids;
-    }
-    if (!sel.dataset.ids) return;
-    if (selected) sel.value = selected;
-    sel.disabled = $("#allAgents").checked;
-  }
-
-  function selectAgent(id) {
-    selected = id;
-    const sel = $("#target");
-    if (!sel.disabled) sel.value = id;
-    render();
-  }
-
-  function setPanelSig(key, value) {
-    if (panelSigs[key] === value) return false;
-    panelSigs[key] = value;
-    return true;
-  }
-
-  function renderPanel(agents) {
-    const agent = agents.find((a) => a.id === selected);
-    if (!agent) return;
-
-    $("#panel").style.setProperty("--c", agent.color);
-    $("#pAvatar").textContent = agent.avatar;
-    $("#pAvatar").style.borderColor = agent.color;
-    $("#pName").textContent = agent.name;
-    $("#pRole").textContent = agent.role;
-    const status = $("#pStatus");
-    status.textContent = agent.status_label + (agent.queue > 0 ? ` • sırada ${agent.queue}` : "");
-    status.style.color = agent.status_color;
-
-    if (setPanelSig("prompt", agent.id + "|" + (agent.last_prompt || ""))) {
-      $("#pPrompt").textContent = agent.last_prompt || "—";
-    }
-
-    if (setPanelSig("tools", agent.id + "|" + agent.tool_calls.length + "|" + (agent.tool_calls.at(-1)?.ts || ""))) {
-      const box = $("#pTools");
-      const frag = document.createDocumentFragment();
-      if (!agent.tool_calls.length) {
-        const empty = document.createElement("div");
-        empty.className = "muted";
-        empty.textContent = "Henüz araç çağrısı yok.";
-        frag.appendChild(empty);
-      } else {
-        for (const call of agent.tool_calls) {
-          const row = document.createElement("div");
-          row.className = "tool-item";
-          row.innerHTML = `<span class="muted">${escapeHtml(call.ts)}</span> <b>${escapeHtml(call.name)}</b> — ${escapeHtml(call.detail || "")}`;
-          frag.appendChild(row);
-        }
-      }
-      box.replaceChildren(frag);
-      $("#pToolsCount").textContent = agent.tool_calls.length ? `(${agent.tool_calls.length})` : "";
-    }
-
-    if (setPanelSig("logs", agent.id + "|" + agent.logs.length + "|" + (agent.logs.at(-1)?.ts || ""))) {
-      const box = $("#pLogs");
-      const pinned = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
-      const frag = document.createDocumentFragment();
-      for (const line of agent.logs) {
-        const row = document.createElement("div");
-        row.className = "log-line lv-" + (line.level || "info");
-        row.textContent = `${line.ts}  ${line.text}`;
-        frag.appendChild(row);
-      }
-      box.replaceChildren(frag);
-      if (pinned) box.scrollTop = box.scrollHeight;
-    }
-
-    if (setPanelSig("output", agent.id + "|" + (agent.output || ""))) {
-      const box = $("#pOutput");
-      box.textContent = agent.output || "Henüz çıktı yok.";
-    }
-
-    const meta = [];
-    if (agent.session_id) meta.push("oturum: " + agent.session_id.slice(0, 10) + "…");
-    if (agent.cost != null) meta.push("$" + Number(agent.cost).toFixed(4));
-    $("#pSession").textContent = meta.join(" • ");
-  }
-
-  async function sendPrompt() {
-    const prompt = $("#prompt").value.trim();
-    if (!prompt) {
-      toast("Önce bir görev yaz.", true);
-      return;
-    }
-    const all = $("#allAgents").checked;
-    const agentId = all ? "all" : ($("#target").value || selected);
-    const btn = $("#send");
-    btn.disabled = true;
-    try {
-      const res = await fetch("/api/prompt", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agent_id: agentId, prompt })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
-      $("#prompt").value = "";
-      toast(all ? "Görev tüm ajanlara gönderildi." : "Görev gönderildi.");
-      setTimeout(fetchState, 120);
-    } catch (err) {
-      toast("Gönderilemedi: " + err.message, true);
-    } finally {
-      btn.disabled = false;
-    }
-  }
-
-  async function clearPanel() {
-    if (!selected) return;
-    try {
-      await fetch("/api/clear", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agent_id: selected })
-      });
-      panelSigs.prompt = panelSigs.tools = panelSigs.logs = panelSigs.output = "";
-      toast("Panel temizlendi.");
-      fetchState();
-    } catch (err) {
-      toast("Temizlenemedi: " + err.message, true);
-    }
-  }
-
-  function tickClock() {
-    $("#clock").textContent = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-  }
-
-  function wire() {
-    $("#send").addEventListener("click", sendPrompt);
-    $("#clearBtn").addEventListener("click", clearPanel);
-    $("#target").addEventListener("change", (e) => selectAgent(e.target.value));
-    $("#allAgents").addEventListener("change", (e) => {
-      $("#target").disabled = e.target.checked;
-      toast(e.target.checked ? "Görev tüm ajanlara gidecek." : "Tek ajana gönderim.");
-    });
-    $("#prompt").addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-        e.preventDefault();
-        sendPrompt();
-      }
-    });
-  }
-
-  wire();
-  tickClock();
-  setInterval(tickClock, 15000);
-  fetchState();
-  setInterval(fetchState, 600);
-})();
-</script>
+<script src="/scene.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>

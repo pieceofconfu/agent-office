@@ -1,8 +1,13 @@
-r"""Ajan Ofisi - yerel web arayüzlü çoklu ajan kontrol paneli.
+r"""Ajan Ofisi v2 - PWA + canvas ofis sahnesi icin yerel HTTP sunucusu.
 
-Çalıştırma:
-    .\.venv\Scripts\python.exe agent_office.py --mode live --open
-    python agent_office.py --port 8765 --mode demo
+Calistirma:
+    .\run.ps1 --open
+    ..\ajan-ofisi\.venv\Scripts\python.exe agent_office.py --mode demo --open
+    python agent_office.py --host 0.0.0.0 --port 8765
+
+Mevcut uclar korunur: GET /api/state, POST /api/prompt, POST /api/clear.
+Ek olarak /api/ping (token dogrulama), statik PWA dosyalari ve
+service worker sunulur.
 """
 from __future__ import annotations
 
@@ -10,42 +15,92 @@ import argparse
 import asyncio
 import json
 import os
+import re
+import secrets
+import socket
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs
 
 from office import Office
 
 BASE_DIR = Path(__file__).resolve().parent
-UI_FILE = BASE_DIR / "ui" / "index.html"
-ICON_FILE = BASE_DIR / "ui" / "icon.ico"
+UI_DIR = BASE_DIR / "ui"
+ICON_FILE = UI_DIR / "icon.ico"
 WORKSPACE = BASE_DIR / "workspace"
+
+# path -> (dosya, content-type)
+STATIC_ROUTES: dict[str, tuple[str, str]] = {
+    "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/scene.js": ("scene.js", "text/javascript; charset=utf-8"),
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
+    "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
+}
+ICON_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+\.png$")
 
 
 def parse_args(argv=None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Ajan Ofisi yerel kontrol paneli")
-    parser.add_argument("--port", type=int, default=8765, help="yerel port (varsayılan 8765)")
+    parser = argparse.ArgumentParser(description="Ajan Ofisi v2 (PWA)")
+    parser.add_argument("--port", type=int, default=8765, help="yerel port (varsayilan 8765)")
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="dinlenecek adres; telefonda LAN icin 0.0.0.0")
     parser.add_argument(
         "--mode", choices=["auto", "demo", "live"], default="auto",
-        help="auto: ANTHROPIC_API_KEY varsa canlı, yoksa demo",
+        help="auto: ANTHROPIC_API_KEY varsa canli, yoksa demo",
     )
-    parser.add_argument("--open", action="store_true", help="tarayıcıyı otomatik aç")
+    parser.add_argument("--open", action="store_true", help="tarayiciyi otomatik ac")
+    parser.add_argument("--token", default=None,
+                        help="API erisim anahtari (AGENT_OFFICE_TOKEN ortam degiskeni de okunur)")
+    parser.add_argument("--insecure", action="store_true",
+                        help="loopback disina tokensiz baglanmaya izin ver (onerilmez)")
     return parser.parse_args(argv)
+
+
+def is_loopback(host: str) -> bool:
+    return host in ("127.0.0.1", "localhost", "::1")
+
+
+def lan_addresses() -> list[str]:
+    """En iyi caba ile bu makinenin LAN IPv4 adreslerini bul."""
+    found: set[str] = set()
+    try:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.settimeout(0.4)
+        probe.connect(("8.8.8.8", 80))
+        found.add(probe.getsockname()[0])
+        probe.close()
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            addr = info[4][0]
+            if not addr.startswith("127."):
+                found.add(addr)
+    except OSError:
+        pass
+    return sorted(found)
 
 
 class OfficeHandler(BaseHTTPRequestHandler):
     office: Office | None = None
+    token: str | None = None
 
     def log_message(self, fmt, *args):  # terminali temiz tut
         pass
 
     # ------------------------------------------------------------- helpers
-    def _send_bytes(self, body: bytes, content_type: str, status: int = 200) -> None:
+    def _send_bytes(self, body: bytes, content_type: str, status: int = 200,
+                    extra_headers: dict[str, str] | None = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for key, value in (extra_headers or {}).items():
+            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -65,21 +120,65 @@ class OfficeHandler(BaseHTTPRequestHandler):
         except Exception:
             return None
 
+    def _provided_token(self) -> str | None:
+        auth = self.headers.get("Authorization") or ""
+        if auth.lower().startswith("bearer "):
+            return auth[7:].strip()
+        query = parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+        values = query.get("t") or []
+        return values[0].strip() if values else None
+
+    def _authorized(self) -> bool:
+        expected = self.token
+        if not expected:
+            return True
+        provided = self._provided_token()
+        return bool(provided) and secrets.compare_digest(provided, expected)
+
+    def _require_auth(self) -> bool:
+        if self._authorized():
+            return True
+        self._json({"error": "yetkisiz: gecerli erisim anahtari gerekli"}, 401)
+        return False
+
+    def _serve_file(self, rel_path: str, content_type: str,
+                    extra_headers: dict[str, str] | None = None) -> None:
+        target = (UI_DIR / rel_path).resolve()
+        try:
+            target.relative_to(UI_DIR.resolve())
+        except ValueError:
+            self.send_error(404)
+            return
+        try:
+            body = target.read_bytes()
+        except OSError:
+            self.send_error(404)
+            return
+        self._send_bytes(body, content_type, 200, extra_headers)
+
     # ---------------------------------------------------------------- routes
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0]
+
         if path in ("/", "/index.html"):
-            try:
-                html = UI_FILE.read_text(encoding="utf-8")
-            except OSError:
-                self.send_error(500, "UI dosyasi okunamadi")
+            self._serve_file("index.html", "text/html; charset=utf-8")
+
+        elif path.startswith("/api/"):
+            if not self._require_auth():
                 return
-            self._send_bytes(html.encode("utf-8"), "text/html; charset=utf-8")
-        elif path == "/api/state":
-            if self.office is None:
-                self._json({"error": "ofis hazir degil"}, 503)
-                return
-            self._json(self.office.snapshot())
+            if path == "/api/state":
+                if self.office is None:
+                    self._json({"error": "ofis hazir degil"}, 503)
+                    return
+                self._json(self.office.snapshot())
+            elif path == "/api/ping":
+                self._json({
+                    "ok": True,
+                    "mode": "live" if (self.office and self.office.live) else "demo",
+                })
+            else:
+                self.send_error(404)
+
         elif path in ("/icon.ico", "/favicon.ico"):
             try:
                 icon = ICON_FILE.read_bytes()
@@ -88,11 +187,29 @@ class OfficeHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
             self._send_bytes(icon, "image/x-icon")
+
+        elif path.startswith("/icons/"):
+            name = path[len("/icons/"):]
+            if not ICON_NAME_RE.match(name):
+                self.send_error(404)
+                return
+            self._serve_file(f"icons/{name}", "image/png")
+
+        elif path == "/apple-touch-icon.png":
+            self._serve_file("icons/apple-touch-icon.png", "image/png")
+
+        elif path in STATIC_ROUTES:
+            rel, ctype = STATIC_ROUTES[path]
+            headers = {"Service-Worker-Allowed": "/"} if path == "/sw.js" else None
+            self._serve_file(rel, ctype, headers)
+
         else:
             self.send_error(404)
 
     def do_POST(self) -> None:
         path = self.path.split("?", 1)[0]
+        if not self._require_auth():
+            return
         data = self._read_json()
         if data is None:
             self._json({"error": "gecersiz JSON govdesi"}, 400)
@@ -150,8 +267,7 @@ def main(argv=None) -> int:
         except Exception as exc:
             print("[HATA] Canli mod icin 'claude-agent-sdk' bu Python'da bulunamadi.")
             print("  Proje venv'i ile calistir:")
-            print(r"  .\.venv\Scripts\python.exe agent_office.py --mode live --open")
-            print(r"  (veya once: .\.venv\Scripts\Activate.ps1)")
+            print(r"  D:\Projects\ajan-ofisi\.venv\Scripts\python.exe agent_office.py --mode live --open")
             print(f"  Ayrinti: {exc}")
             return 1
 
@@ -161,6 +277,16 @@ def main(argv=None) -> int:
             print("[UYARI] Kimlik dogrulama bulunamadi:")
             print("        ANTHROPIC_API_KEY ya da ANTHROPIC_AUTH_TOKEN + ANTHROPIC_BASE_URL tanimlayin.")
             print("        Aksi halde ajan gorevleri 'Not logged in' hatasi verebilir.")
+
+    # ---- erisim anahtari -------------------------------------------------
+    token = args.token or os.getenv("AGENT_OFFICE_TOKEN") or None
+    token_source = "parametre" if token else ""
+    if not token and not is_loopback(args.host) and not args.insecure:
+        token = secrets.token_urlsafe(24)
+        token_source = "otomatik"
+    if args.insecure:
+        token = None
+        token_source = ""
 
     loop = asyncio.new_event_loop()
     threading.Thread(
@@ -172,27 +298,39 @@ def main(argv=None) -> int:
     asyncio.run_coroutine_threadsafe(office.start(), loop).result(timeout=10)
 
     OfficeHandler.office = office
+    OfficeHandler.token = token
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), OfficeHandler)
+        server = ThreadingHTTPServer((args.host, args.port), OfficeHandler)
     except OSError as exc:
-        print(f"[HATA] {args.port} portu kullanilamiyor: {exc}")
+        print(f"[HATA] {args.host}:{args.port} kullanilamiyor: {exc}")
         loop.call_soon_threadsafe(loop.stop)
         return 1
 
-    url = f"http://127.0.0.1:{args.port}/"
+    host_label = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
+    url = f"http://{host_label}:{args.port}/"
+    suffix = f"?t={token}" if token else ""
     mode_label = "CANLI" if live else "DEMO"
-    print("=" * 58)
-    print("  AJAN OFISI")
-    print(f"  Adres : {url}")
+    print("=" * 62)
+    print("  AJAN OFISI v2  (PWA + canvas sahne)")
+    print(f"  Adres : {url}{suffix}")
     print(f"  Mod   : {mode_label}")
     print(f"  Ajan  : {', '.join(a.name for a in office.agents.values())}")
+    print(f"  Dinle : {args.host}:{args.port}")
+    if not is_loopback(args.host):
+        for addr in lan_addresses():
+            print(f"  LAN   : http://{addr}:{args.port}/{suffix}")
+    if token:
+        print(f"  Token : {token}  ({token_source})")
+        print("  Not   : Telefonda ilk acilista bu anahtari girin; tarayici hatirlar.")
+    elif not is_loopback(args.host):
+        print("  UYARI : Token kapali (--insecure). Bu makine disindan erisime acik.")
     if not live:
         print("  Not   : Canli mod icin ANTHROPIC_API_KEY tanimlayin veya --mode live kullanin.")
     print("  Kapat : Ctrl+C")
-    print("=" * 58, flush=True)
+    print("=" * 62, flush=True)
 
     if args.open:
-        webbrowser.open(url)
+        webbrowser.open(url + suffix)
 
     try:
         server.serve_forever()

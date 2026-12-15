@@ -1,263 +1,288 @@
-# Ajan Ofisi
+# Ajan Ofisi v2 — sahne + PWA
 
-Python ile çalışan, birden çok ajanı **sanal bir ofis sahnesinde** görselleştirip
-yönettiğin yerel kontrol paneli. Promptları arayüzden yazarsın; ajanın durumu
-(Boşta / Bekliyor / Düşünüyor / Araç çalıştırıyor / Tamamladı / Hata), araç
-çağrıları, günlük ve çıktısı canlı olarak görünür.
+Ajan Ofisi'nin ikinci sürümü: kart ızgarası yerine **canvas ofis sahnesi**.
+Ajanlar masalarında gömlek/kravatla oturur, çalışırken klavye ve ekran animasyonu
+görünür; görev yokken masalarından kalkıp ofiste dolaşır, yeni görev gelince
+masalarına döner. Sağ üstteki **Ofis Genel Görünümü** tüm ofisi canlı gösterir.
 
-## Mimari
+Bu klasör **bağımsızdır**: `D:\Projects\ajan-ofisi` altındaki mevcut uygulama
+değiştirilmedi. Yeni sürümü beğenmezseniz bu klasörü silmeniz yeterli; eski
+uygulama `.\launch_ajan_ofisi.ps1` ile eskisi gibi çalışır.
 
-```
-Tarayıcı (ui/index.html)
-   │  GET /api/state  (600 ms polling)
-   │  POST /api/prompt, /api/clear
-   ▼
-agent_office.py  — stdlib ThreadingHTTPServer + JSON API
-   │  run_coroutine_threadsafe
-   ▼
-office.py        — ajan kayıt defteri, yönlendirme, snapshot
-   │
-   ▼
-agents/base.py   — BaseAgent (durum, kuyruk, worker, thread-safe snapshot)
-agents/*.py      — ResearchAgent (Claude Agent SDK), PlanningAgent, EditorAgent
-```
+## Neler var?
 
-- **UI ile ajan katmanı ayrık:** Ajanlar saf Python; UI yalnızca JSON okur.
-- **Asenkron:** Her ajanın kendi `asyncio.Queue`'su ve kalıcı worker task'i var.
-  HTTP thread'i işi `run_coroutine_threadsafe` ile asyncio döngüsüne bırakır;
-  arayüz hiç donmaz.
-- **Thread güvenliği:** Ajan durumu `RLock` ile korunur; HTTP `snapshot()` okur.
-- **Kuyruk:** Ajan meşgulken gelen prompt "Bekliyor" durumuna alınır ve sırayla
-  işlenir.
-
-### Neden yerel web arayüzü?
-
-PySide6 bu Python sürümünde tekerlek riski taşır; pygame-ce'de metin kutusu,
-kayan log ve panel widget'larını elle yazmak gerekir. Stdlib HTTP + tek
-HTML/CSS/JS sayfası sıfır ek GUI bağımlılığıyla ofis sahnesi, animasyonlu durum
-kartları ve panelleri en hızlı ve bakımı en kolay şekilde verir. Ajanlar yine
-tamamen Python'da çalışır; tarayıcı yalnızca görünüm katmanıdır.
+- **Masa sahnesi:** Her ajan için masa, monitör, klavye, sandalye, isim plakası;
+  role göre gömlek ve kravat renkleri (Araştırma: lacivert/kırmızı,
+  Planlama: yeşil/amber, Editör: bordo/gümüş).
+- **Durum animasyonları:** `thinking` (düşünme noktaları, ekran çizgileri),
+  `tool` (mor kıvılcımlar, dönen dişli), `done` (yeşil onay), `error` (kırmızı
+  uyarı + sarsılma), `queued` (amber bekleme). Çalışırken eller klavyede hareket
+  eder, ekran ve klavye ışıkları yanar.
+- **Boşta dolaşma:** `idle` / `done` / `error` durumundaki ajanlar 3–9 sn sonra
+  masadan kalkar, koridordan geçip dinlenme alanı, kahve makinesi, kitaplık, su
+  sebili, fikir panosu veya pencereye yürür; 2–6 sn duraklar, bazen ikinci bir
+  noktaya gider, sonra masasına döner. Yeni görev/kuyruk geldiğinde anında
+  masaya yönelir. Bu simülasyon **tamamen istemci tarafındadır**; backend durum
+  verisine yazmaz.
+- **Minimap:** Sağ üstte ofisin tamamı; masa konumları, ajan işaretçileri
+  (durum rengi), seçili ajan ve kameranın görüş alanı. Minimap'e tıklamak
+  kamerayı oraya götürür; ajan işaretçisine yakın tıklamak o ajanı seçer.
+  Başlıktaki `− / +` düğmesi minimap'i daraltır (zoom yaparken sahneyi
+  kapatmaması için; tercih hatırlanır).
+- **Kamera:** Sürükle = kaydır, tekerlek/pinç = yakınlaştır, çift tık = ajana
+  odaklan, `+ / − / ⤢` düğmeleri.
+- **Paneller:** Seçili ajanın son promptu, araç çağrıları, renkli günlüğü, çıktısı,
+  oturum/maliyet bilgisi; "Paneli temizle".
+- **Gönderim:** Hedef ajan seç veya "Tümüne" işaretle; `Ctrl+Enter` ile gönder.
+  Mevcut `POST /api/prompt` ve `POST /api/clear` aynen kullanılır.
+- **Mobil:** ≤900 px'de sahne tam ekran; ajana dokununca detay **alttan açılan
+  panel** olarak gelir. Alt gönderim çubuğu dokunmatik dostudur
+  (`env(safe-area-inset-bottom)`, 16 px yazı ile iOS zoom'u engellenir).
+- **PWA:** `manifest.webmanifest`, service worker, 192/512/maskable ikonlar,
+  kurulum düğmesi. Uygulama kabuğu önbelleğe alınır; `/api/*` asla önbelleğe
+  alınmaz.
 
 ## Kurulum
 
+Python tarafı mevcut projeyle aynıdır. `run.ps1` önce bu klasördeki `.venv`'i,
+yoksa `D:\Projects\ajan-ofisi\.venv`'i kullanır.
+
 ```powershell
-cd D:\Projects\ajan-ofisi
+cd D:\Projects\ajan-ofisi-v2
+.\run.cmd          # PowerShell betik politikası kapalıysa bunu kullan
+.\run.ps1          # betikler izinliyse
+```
+
+> **`run.ps1 cannot be loaded because running scripts is disabled`** alırsan
+> `.\run.cmd` kullan (PowerShell politikasına takılmaz). Tek seferlik alternatif:
+> `powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1 --mode live --open`.
+> Kalıcı çözüm (isteğe bağlı, kullanıcı kapsamı):
+> `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned`.
+
+Kendi izole venv'ini istersen:
+
+```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+.\run.ps1
 ```
 
-## Çalıştırma
+## Masaüstünde çalıştırma
 
 ```powershell
-python agent_office.py --open
-# veya
-python agent_office.py --port 8765
+.\run.cmd                     # betik politikası engelliyorsa
+.\run.cmd --mode demo --open
+.\run.cmd --mode live --open
+
+.\run.ps1                     # betikler izinliyse aynı komutlar
+.\run.ps1 --mode demo --open
+.\run.ps1 --mode live --open
 ```
 
-Ardından `http://127.0.0.1:8765/` adresini aç.
+Varsayılan adres `http://127.0.0.1:8765/`. Eski sürüm aynı portta açıksa
+`--port 8766` verin.
 
-| Seçenek | Açıklama |
-| --- | --- |
-| `--port` | Yerel port (varsayılan 8765) |
-| `--mode auto` | `ANTHROPIC_API_KEY` varsa canlı, yoksa demo |
-| `--mode demo` | Ağa çıkmadan simülasyon (varsayılan anahtar yoksa) |
-| `--mode live` | Gerçek Claude Agent SDK çalıştırması |
-| `--open` | Tarayıcıyı otomatik açar |
+Canlı mod için `ANTHROPIC_API_KEY` ya da `ANTHROPIC_AUTH_TOKEN` +
+`ANTHROPIC_BASE_URL` gerekir (eski projedeki aynı kurallar). Model/tur ayarları
+`AGENT_OFFICE_MODEL`, `AGENT_OFFICE_RESEARCH_MAX_TURNS` vb. ortam
+değişkenleriyle aynen çalışır.
 
-### Canlı mod
+### Masaüstü kısayolu
 
-Hazır başlatıcı (venv + kimlik kontrolü):
+Kurulumda masaüstüne **`Ajan Ofisi v2`** kısayolu eklendi
+(`C:\Users\erimo\OneDrive\Desktop\Ajan Ofisi v2.lnk`).
+
+- Çift tıklama: uygulama 8766 portunda çalışmıyorsa başlatır ve tarayıcıyı açar;
+  zaten çalışıyorsa yalnızca tarayıcıyı açar (ikinci sunucu açmaz).
+- Başlatıcı, canlı kimlik bilgilerini önce ortamdan, yoksa
+  `C:\Users\erimo\.claude-evren\settings.json` içindeki `env` bloğundan yükler.
+  `ANTHROPIC_API_KEY` veya `ANTHROPIC_AUTH_TOKEN` + `ANTHROPIC_BASE_URL` varsa
+  **CANLI**, yoksa **DEMO** başlar. Model `AGENT_OFFICE_MODEL` /
+  `ANTHROPIC_MODEL` değerinden gelir.
+- Konsol penceresi **simge durumunda** açılır; görev çubuğundaki
+  "Ajan Ofisi v2" penceresini kapatmak uygulamayı durdurur. Mod değiştirdiysen
+  (demo → canlı) eski konsolu kapatıp kısayolu yeniden açmalısın.
+- Eski sürüm 8765'i kullanmaya devam edebilir; kısayol 8766 kullandığı için
+  ikisi aynı anda çalışabilir.
+- Kısayolu yeniden oluşturmak veya başka bir bilgisayara taşımak için:
+  ```powershell
+  .\create_shortcut.cmd
+  ```
+- Canlı modu elle başlatmak / zorlamak için:
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\launch_live.ps1 -Mode live
+  # demo: -Mode demo, tarayıcısız: -NoBrowser, farklı port: -Port 8767
+  ```
+
+### PWA olarak kurma (masaüstü)
+
+Chrome/Edge'de adres çubuğundaki "Yükle" simgesi veya sağ üstteki **Kur**
+düğmesi. HTTPS veya `localhost` gerekir; `127.0.0.1` buna dahildir.
+
+## Telefondan kullanma
+
+### 1) Aynı Wi-Fi — tek tık (hızlı test)
+
+Masaüstündeki **“Ajan Ofisi v2 - Mobil”** kısayolunu çift tıkla; veya:
 
 ```powershell
-.\run_live.ps1 --open
+.\run_mobile.cmd
 ```
 
-Doğrudan:
+- Sunucu `0.0.0.0:8766` üzerinde, kimlik bilgisi varsa **CANLI** başlar.
+- Konsol iki şeyi yazar:
+  - `LAN : http://192.168.0.53:8766/?t=...` → telefonda açacağın adres
+  - token (URL’de de var)
+- Token `.mobile_token` dosyasında saklanır; her açılışta değişmez. Telefon
+  anahtarı bir kez alır ve hatırlar. Sıfırlamak için dosyayı silip yeniden başlat.
+- Telefon aynı Wi-Fi’de olmalı. IP DHCP ile değişebilir; güncel adres konsolda.
+
+**Windows güvenlik duvarı:** Bu kurulumda ağ profili “Public (Genel)” ve 8766
+için özel kural yok. Telefon erişemiyorsa bir kez:
+
+1. `allow_mobile_firewall.cmd` dosyasına çift tıkla (UAC izni ister). Bu, 8766
+   TCP portunu **yalnızca yerel alt ağdan** gelen bağlantılara açar.
+2. Alternatif: Windows “Güvenlik Duvarı erişime izin veriyor mu?” diye sorarsa
+   izin ver; veya Wi-Fi profilini **Özel/Private** yap.
+
+Kaldırmak için yönetici PowerShell:
 
 ```powershell
-$env:ANTHROPIC_API_KEY = "sk-ant-..."
-python agent_office.py --mode live --open
+netsh advfirewall firewall delete rule name="Ajan Ofisi v2 8766"
 ```
 
-Canlı mod, `arastirma-ajani` projesindeki Agent SDK yaklaşımını kullanır:
-`ResearchAgent` yerel web araçları (`mcp__web__search`, `mcp__web__fetch`) ve
-`Write` ile gerçek rapor üretir; `PlanningAgent` verilen raporu `Read` ile okuyup
-kısa, adımlı bir başlangıç/ilerleme planı çıkarır (istenirse `python-docx` ile
-`.docx`); `EditorAgent` araçsız olarak metni düzenler.
-Canlı modda SDK yoksa/anahtar geçersizse ajan kartı **Hata** durumuna geçer ve
-günlükte nedeni görünür.
+> Not: Düz HTTP üzerinden sayfa çalışır, ancak **service worker/PWA kurulumu
+> güvenli bağlam ister**. Telefonda gerçek “uygulama olarak yükle” deneyimi için
+> aşağıdaki HTTPS yolunu kullanın. HTTP’de tarayıcı menüsünden “Ana ekrana ekle”
+> yalnızca kısayol oluşturur.
 
-#### Demo'dan canlıya geçiş kontrol listesi
+### 2) Tailscale Serve ile HTTPS + kurulabilir PWA (önerilen)
 
-1. **API anahtarı** (önerilen yol): Anthropic Console → API Keys'ten bir
-   `sk-ant-...` anahtarı al. `claude.ai` abonelik girişi Agent SDK uygulamaları
-   için onaylı yol değildir.
-2. Anahtarı **aynı PowerShell oturumunda** tanımla, koda yazma:
+> Bu makinede Tailscale şu an kurulu değil. Kurmak istersen bir sonraki adımda
+> birlikte kurabiliriz; kurulum yönetici izni ve hesap girişi ister.
 
+1. Bilgisayara ve telefona Tailscale kurun, aynı hesapla giriş yapın.
+2. Sunucuyu yerelde çalıştırın (masaüstü kısayolu zaten 8766’da çalıştırır):
    ```powershell
-   cd D:\Projects\ajan-ofisi
-   .\.venv\Scripts\Activate.ps1
-   $env:ANTHROPIC_API_KEY = "sk-ant-..."
-   python agent_office.py --mode live --open
+   .\run.cmd --port 8766
    ```
+3. Bilgisayarda HTTPS köprüsünü açın (Tailscale sürümüne göre hedef biçimi
+   değişebilir):
+   ```powershell
+   tailscale serve --bg 8766
+   ```
+4. Yazdırılan `https://<makine>.<tailnet>.ts.net/` adresini telefonda açın.
+   HTTPS olduğu için **Kur / Ana Ekrana Ekle** çalışır; service worker devreye
+   girer.
 
-   `--mode auto` (varsayılan) da anahtarı görünce canlıya geçer; `--mode demo`
-   anahtar olsa bile simülasyonda tutar.
-3. Üst çubuktaki rozet **CANLI** olmalı. Değilse anahtar o süreçte görünmüyor
-   demektir (yeni terminal / farklı kullanıcı).
-4. Küçük bir promptla doğrula: Araştırma ajanında araç listesinde `WebSearch`
-   görünmeli, çıktı `workspace/reports/` altına yazılmalı. Planlama ajanına bir
-   rapor yolu verip `workspace/outputs/plan-*.md` (istenirse `.docx`) ürettiğini
-   doğrula. Editör ajanı `workspace/outputs/` altına dosya yazar.
-5. CLI bulunamazsa `claude --version` çalışıyor mu bak; `CLINotFoundError`
-   alırsan native kurulum: `irm https://claude.ai/install.ps1 | iex`.
-6. Maliyet: araştırma ajanı en fazla 40, planlama 24, editör 6 tur çalışır. Daha ucuz model
-   için `$env:AGENT_OFFICE_MODEL = "claude-sonnet-5-5"`; panelde varsa maliyet
-   görünür.
+### Güvenlik / erişim anahtarı
 
-#### Mevcut özel ağ geçidiyle deneme
+- `127.0.0.1` dışına bağlanırken (`--host 0.0.0.0` gibi) anahtar verilmediyse
+  sunucu otomatik bir token üretir ve konsola yazar. `/api/*` istekleri
+  `Authorization: Bearer <token>` ister; arayüz anahtarı bir kez sorar ve
+  `localStorage`'da tutar. Sabit anahtar için `--token ...` veya
+  `AGENT_OFFICE_TOKEN` kullanın.
+- `--insecure` yalnızca bilinçli test içindir; ofisi korumasız açar.
+- `GET /` ve statik dosyalar anahtarsız sunulur (veri içermez); API kapalıdır.
+- Portu genel internete yönlendirmeyin; Tailscale/yerel ağ kullanın.
 
-Ortamında `ANTHROPIC_AUTH_TOKEN` ve `ANTHROPIC_BASE_URL` zaten tanımlıysa,
-auto mod bunları canlı saymaz (yalnızca `ANTHROPIC_API_KEY` arar). Zorlamak
-için `--mode live` kullan:
+## Test
 
 ```powershell
-python agent_office.py --mode live --open
+# 1) API + token testi (sunucuyu kendisi başlatır, portları kendisi seçer)
+D:\Projects\ajan-ofisi\.venv\Scripts\python.exe tests\api_check.py
+
+# 2) Görsel/akış testi — önce 8768'de demo sunucu:
+D:\Projects\ajan-ofisi\.venv\Scripts\python.exe agent_office.py --mode demo --port 8768
+# başka terminalde:
+D:\Projects\ajan-ofisi\.venv\Scripts\python.exe tests\visual_check.py
+
+# 3) PWA + token kapısı — önce 8770'de token'lı sunucu:
+D:\Projects\ajan-ofisi\.venv\Scripts\python.exe agent_office.py --mode demo --port 8770 --token test123
+# başka terminalde:
+D:\Projects\ajan-ofisi\.venv\Scripts\python.exe tests\pwa_check.py
 ```
 
-SDK, Claude Code CLI'yi alt süreç olarak başlatır ve bu env değişkenlerini
-devralır. `ResearchAgent` artık sunucu taraflı `WebSearch`/`WebFetch`
-kullanmaz; arama ve sayfa getirme işini **yerel MCP araçları** yapar
-(`agents/web_tools.py`). Bu yüzden ağ geçidi modeliyle gerçek araştırma da
-çalışır. Ağ geçidi `claude-opus-5-5` yerine başka bir model sunuyorsa
-`$env:AGENT_OFFICE_MODEL = "<desteklenen-model-id>"` ayarla.
+`tests/api_check.py` uçları, statik dosyaları, demo akışını (araç çağrıları +
+çıktı), `clear` davranışını ve 401/200 token kurallarını doğrular.
+`tests/visual_check.py` 1440×900 ve 390×844 ekran görüntülerini
+`tests/artifacts/` altına yazar; ajan sayısı, JS hatası, mobil taşma, minimap
+tıklaması, panel açılması ve prompt gönderimini doğrular; 24 sn sonra ajanların
+dolaşmaya başladığını gözlemler. `tests/pwa_check.py` service worker'ı,
+çevrimdışı kabuğu ve erişim anahtarı ekranını doğrular.
 
-**Test edilen durum (bu kurulumda):** `deepseek-v4.1-flash` ile Editör ve
-Araştırma ajanları canlı modda çalıştı. Araştırma ajanı 2 arama + 4 sayfa
-getirme yapıp kaynaklı raporu `workspace/reports/` altına yazdı; IEA sayfası
-403 döndüğünde bunu raporda "erişilemedi" olarak işaretledi.
-
-#### Yerel web araçları
-
-- `mcp__web__search`: DuckDuckGo HTML araması (lite yedekli), başlık/URL/özet.
-- `mcp__web__fetch`: URL indirir, HTML→temiz metin, 1.5 MB ve 15 sn sınırı.
-- 25 URL'lik fetch önbelleği (aynı sayfa tekrar indirilmez), http/https ve
-  özel IP engeli.
-- Sınırlar: DDG HTML yapısı değişebilir; 403/JS gerektiren siteler ve PDF
-  içeriği desteklenmez; arama kalitesi genel arama motorlarından düşüktür.
-  Ajan erişemediği kaynağı raporunda belirtir.
-
-#### Tur sınırlarını ayarlama
-
-Maliyeti sınırlamak için:
+Playwright test bağımlılığı bu kurulumda **eski projenin venv'ine** kuruldu
+(`pip install playwright`); uygulamanın çalışması için gerekli değildir. Kendi
+venv'inde test etmek istersen Playwright'ı oraya da kurabilirsin.
 
 ```powershell
-$env:AGENT_OFFICE_MODEL = "deepseek-v4.1-flash"
-$env:AGENT_OFFICE_RESEARCH_MAX_TURNS = "8"
-$env:AGENT_OFFICE_PLANNING_MAX_TURNS = "8"
-$env:AGENT_OFFICE_EDITOR_MAX_TURNS = "6"
+D:\Projects\ajan-ofisi\.venv\Scripts\python.exe -m pip install playwright
 ```
 
-Demo modu arayüzü ve akışı test etmek içindir; üretilen raporlar açıkça
-"demo" olarak işaretlenir ve `workspace/` altına yazılır.
+### Elle kontrol listesi
 
-## Arayüz
-
-- **Ofis sahnesi:** Her ajan bir masa kartı. Kartta avatar, ad, rol, durum
-  rozeti, sıra sayısı ve son aktivite balonu var. Çalışan ajan parlar; seçili
-  masa vurgulanır.
-- **Yan panel:** Seçili ajanın son promptu, araç çağrıları, renkli günlüğü ve
-  çıktısı; "Paneli temizle" düğmesi.
-- **Gönderim:** Alt kutuya görev yaz, hedef ajanı seç (veya "Tümüne gönder"),
-  `Gönder` ya da `Ctrl+Enter`.
-
-## Yeni ajan ekleme (adım adım)
-
-1. `agents/` altında yeni bir dosya aç, örn. `agents/reminder_agent.py`:
-
-   ```python
-   import asyncio
-   from .base import AgentStatus, BaseAgent
-
-   class ReminderAgent(BaseAgent):
-       id = "reminder"
-       name = "Hatırlatıcı Ajanı"
-       role = "Görev ve tarih hatırlatma"
-       avatar = "⏰"
-       color = "#22c55e"
-       allowed_tools: list[str] = []
-
-       async def run_live(self, prompt: str) -> None:
-           # Gerçek iş: Agent SDK, API çağrısı veya yerel mantık.
-           self.output = f"Canlı hatırlatıcı: {prompt}"
-           self.set_status(AgentStatus.DONE, "Hatırlatıcı hazır")
-
-       async def run_demo(self, prompt: str) -> None:
-           self.set_status(AgentStatus.THINKING, "Planlanıyor")
-           self.log("Tarih ifadesi çıkarılıyor", "status")
-           await asyncio.sleep(0.8)
-           self.output = f"Demo hatırlatıcı: {prompt}"
-           self.set_status(AgentStatus.DONE, "Hazır")
-   ```
-
-2. `agents/__init__.py` içine ekle:
-
-   ```python
-   from .reminder_agent import ReminderAgent
-   # build_agents() listesine:
-   ReminderAgent(workspace=workspace, live=live),
-   ```
-
-3. Uygulamayı yeniden başlat. Ajanın masası, hedef listesi ve paneli otomatik
-   oluşur; ofis düzeni ajan sayısına göre kendini düzenler.
-
-Gerçek model kullanacak ajanlar için `agents/research_agent.py` içindeki
-`run_live` örneğini (Agent SDK `query()`, durum güncellemeleri, araç kaydı)
-kopyalayıp kendi sistem promptunu ve araç listesini uyarlayabilirsin.
-
-## HTTP API (yerel)
-
-| Uç | Gövde | Yanıt |
-| --- | --- | --- |
-| `GET /api/state` | — | `{mode, agents:[...]}` |
-| `POST /api/prompt` | `{"agent_id":"research","prompt":"..."}` (`agent_id:"all"` olabilir) | `{"ok":true,"queued":[...]}` |
-| `POST /api/clear` | `{"agent_id":"research"}` | `{"ok":true,"cleared":[...]}` |
+- [ ] Masaüstü: ajanlar masada oturuyor; gömlek/kravat ve animasyonlar görünür.
+- [ ] 10 sn bekle: boştaki ajanlar kalkıp dolaşıyor, sonra masaya dönüyor.
+- [ ] Prompt gönder: durum `Düşünüyor → Araç → Tamamlandı` ilerler; panel güncellenir.
+- [ ] Minimap'te bir noktaya tıkla: kamera oraya gider; ajana tıkla: seçilir.
+- [ ] Mobil (390×844): taşma yok, ajana dokununca panel alttan açılır,
+      gönderim çubuğu ekranda kalır.
+- [ ] Kur düğmesi / tarayıcı kurulumu PWA'yı yükler.
 
 ## Dosyalar
 
 ```
-ajan-ofisi/
-├── agent_office.py       # giriş noktası: asyncio döngüsü + HTTP sunucu
-├── office.py             # kayıt defteri, yönlendirme, snapshot
-├── agents/
-│   ├── __init__.py       # ajan kayıt listesi (yeni ajan buraya)
-│   ├── base.py           # BaseAgent, AgentStatus, worker/kuyruk
-│   ├── web_tools.py      # yerel arama + fetch MCP sunucusu
-│   ├── research_agent.py # Web araştırma + rapor (Agent SDK)
-│   └── editor_agent.py   # metin düzenleme uzmanı
-├── ui/index.html         # ofis sahnesi + paneller (CSS/JS gömülü)
+ajan-ofisi-v2/
+├── agent_office.py        # HTTP sunucu + statik/PWA + --host/--token
+├── office.py              # (kopya) kayıt defteri, yönlendirme
+├── agents/                # (kopya) ajan altyapısı
+│   └── research_agent.py  # + eksik `import asyncio` düzeltmesi (demo)
+├── ui/
+│   ├── index.html         # uygulama kabuğu
+│   ├── styles.css         # masaüstü + mobil düzen, bottom sheet
+│   ├── scene.js           # canvas dünya, karakterler, dolaşma, kamera, minimap
+│   ├── app.js             # API, paneller, token, PWA kaydı
+│   ├── manifest.webmanifest
+│   ├── sw.js              # uygulama kabuğu önbelleği (API hariç)
+│   ├── icons/             # 192/512/maskable/apple ikonları
+│   └── icon.ico
+├── tests/
+│   ├── api_check.py       # stdlib API + token testi
+│   ├── visual_check.py    # Playwright görsel/akış testi
+│   └── pwa_check.py       # service worker + token kapısı testi
+├── run.cmd                # betik politikasına takılmayan başlatıcı
+├── launch_desktop.cmd     # masaüstü kısayolunun hedefi (8766, akıllı açılış)
+├── launch_live.ps1        # kimlikleri yükleyip canlı/demo başlatır
+├── run_mobile.cmd         # mobil/LAN başlatıcı (sabit token, 0.0.0.0:8766)
+├── allow_mobile_firewall.cmd # 8766 için yerel alt ağ firewall kuralı (UAC)
+├── create_shortcut.cmd    # masaüstü + mobil kısayolları oluşturur
+├── run.ps1
 ├── requirements.txt
-└── workspace/            # reports/ ve outputs/ (çalışma anında oluşur)
+└── README.md
 ```
 
-## Sorun giderme
+Eski projedeki `agent_office.py`'ye göre sunucu tarafındaki eklemeler:
+statik dosya yolları, `/api/ping`, `--host`, `--token`, `--insecure`, LAN adresi
+yazdırma. `GET /api/state`, `POST /api/prompt`, `POST /api/clear` gövdeleri ve
+yanıtları **aynıdır**.
 
-| Belirti | Neden / çözüm |
-| --- | --- |
-| `No module named 'claude_agent_sdk'` | Ofis, SDK'nın kurulu olmadığı sistem Python'u ile başlatılmış. Proje venv'ini kullan: `.\.venv\Scripts\python.exe agent_office.py --mode live --open` veya önce `.\.venv\Scripts\Activate.ps1`. |
-| Rozet DEMO | `--mode live` ile başlatılmamış (auto yalnızca `ANTHROPIC_API_KEY` arar). |
-| `CLINotFoundError` | Claude Code CLI yok/görünmüyor; `claude --version` kontrol et, gerekirse `irm https://claude.ai/install.ps1 \| iex`. |
-| `Not logged in · Please run /login` | CLI'ye kimlik bilgisi gitmiyor. `ANTHROPIC_API_KEY` ya da `ANTHROPIC_AUTH_TOKEN` + `ANTHROPIC_BASE_URL` tanımla. `/login` komutunu ofis promptuna değil, Claude Code CLI terminaline yaz. |
-| 401 / auth hatası | `ANTHROPIC_API_KEY` veya ağ geçidi token'ı geçersiz. |
-| Araştırma 403'te takılıyor | Site fetch'i engelliyor; ajan bir kez deneyip başka kaynağa geçmeli. Tekrar deniyorsa `AGENT_OFFICE_RESEARCH_MAX_TURNS` değerini düşür. |
+## Geri dönüş
 
-## Notlar ve sınırlar (MVP)
+Eski uygulama hiç değişmedi:
 
-- Sunucu yalnızca `127.0.0.1`'e bağlanır; kimlik doğrulama yoktur. Bu makine
-  dışına açmayın.
-- Günlükler bellektedir (son 250 satır); uygulama kapanınca temizlenir.
-  Üretilen dosyalar `workspace/` altında kalır.
-- Aynı ajanın oturumu (`session_id`) canlı modda korunur; yeni promptlar
-  `resume` ile aynı bağlamda sürer.
-- maliyet bilgisi Agent SDK'dan geldiğinde panel oturum satırında gösterilir.
+```powershell
+cd D:\Projects\ajan-ofisi
+.\launch_ajan_ofisi.ps1
+```
+
+Yeni sürümü kaldırmak için `D:\Projects\ajan-ofisi-v2` klasörünü silin. İki
+uygulama aynı venv'i paylaşabilir; aynı anda çalıştırırken farklı `--port`
+kullanın.
+
+## Sınırlar
+
+- Tek kullanıcı/yerel kullanım için tasarlandı; çok kullanıcılı hesap yok.
+- Dolaşma simülasyonu sayfa yenilenince sıfırlanır (konumlar kalıcı değil).
+- PWA kurulumu güvenli bağlam ister (`localhost` veya HTTPS).
+- Canlı mod maliyeti ve tur limitleri eski projedeki gibidir.

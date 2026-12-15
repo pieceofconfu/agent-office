@@ -1,6 +1,7 @@
 """Derin web arastirmasi yapip gorselli ve APA 7 kaynakcali Word (.docx) raporu yazan ajan."""
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import datetime
 from pathlib import Path
