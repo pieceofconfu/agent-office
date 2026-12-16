@@ -5,6 +5,9 @@ yönettiğin yerel kontrol paneli. Promptları arayüzden yazarsın; ajanın dur
 (Boşta / Bekliyor / Düşünüyor / Araç çalıştırıyor / Tamamladı / Hata), araç
 çağrıları, günlük ve çıktısı canlı olarak görünür.
 
+![Uploading Screenshot 2026-12-14 204258.png…]()
+
+
 ## Mimari
 
 ```
