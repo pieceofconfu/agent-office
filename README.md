@@ -1,5 +1,3 @@
-<img width="1431" height="840" alt="image" src="https://github.com/user-attachments/assets/09d7a8d0-5fcb-40fe-aa50-dc78ccbb13f3" /># Ajan Ofisi Studio
-
 Python tabanlı, **2.5D izometrik görselleştirmeli** ve **Tek Otorite Planlama Ajanı** yönetiminde çalışan modüler çoklu-ajan ofis ve pipeline uygulaması.
 
 <img width="1431" height="840" alt="image" src="https://github.com/user-attachments/assets/edebe9af-f134-4ceb-a25c-f90cd3256e02" />
