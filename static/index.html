@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ajan Ofisi Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <h1 class="brand-title">Ajan Ofisi</h1>
+        <span class="floor-tag">2.5D İzometrik Atölye</span>
+      </div>
+
+      <div class="topbar-status">
+        <span id="connection-pill" class="status-chip chip-muted">Bağlanıyor...</span>
+        <span id="office-summary" class="summary-text">0 ajan</span>
+        <button id="open-llm-modal" type="button" class="mode-button">
+          <span class="mode-dot" id="llm-dot"></span>
+          <span id="llm-label">Demo modu</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace-grid">
+      <section class="floorplan-stage" aria-label="Sanal ofis kat planı">
+        <canvas id="office-canvas"></canvas>
+
+        <div id="pipeline-strip" class="pipeline-strip hidden" aria-label="Aktif pipeline akışı">
+          <div class="pipeline-strip-meta">
+            <span id="pipeline-status-tag" class="pipeline-status-tag">Pipeline hazır</span>
+            <span id="pipeline-rev-tag" class="pipeline-rev-tag hidden">Revizyon: 0</span>
+          </div>
+          <div id="pipeline-stages" class="pipeline-stages"></div>
+        </div>
+
+        <div class="canvas-legend" aria-label="Durum göstergeleri">
+          <span class="legend-item"><i class="dot dot-idle"></i>Boşta</span>
+          <span class="legend-item"><i class="dot dot-thinking"></i>Düşünüyor</span>
+          <span class="legend-item"><i class="dot dot-tool"></i>Araç Çalıştırıyor</span>
+          <span class="legend-item"><i class="dot dot-done"></i>Tamamladı</span>
+          <span class="legend-item"><i class="dot dot-error"></i>Hata</span>
+        </div>
+
+        <div class="canvas-hint">Bir masaya tıklayarak ajanı inceleyebilir veya doğrudan hedefleyebilirsin</div>
+      </section>
+
+      <aside class="inspector-panel" aria-label="Seçili ajan inceleme paneli">
+        <div class="inspector-head">
+          <div>
+            <div class="agent-title-row">
+              <span id="inspector-swatch" class="agent-swatch"></span>
+              <h2 id="inspector-name">Ajan seçilmedi</h2>
+            </div>
+            <p id="inspector-role" class="agent-role">Ofis katından bir masa seç</p>
+          </div>
+          <button id="reset-agent-btn" type="button" class="ghost-btn" title="Ajan durumunu boşa al">
+            Sıfırla
+          </button>
+        </div>
+
+        <div class="inspector-status-bar">
+          <span id="inspector-status-badge" class="status-pill status-idle">Boşta / Bekliyor</span>
+          <span id="inspector-detail" class="status-detail">Görev bekleniyor</span>
+        </div>
+
+        <div id="last-prompt-box" class="last-prompt-box hidden">
+          <div class="section-label">Son prompt</div>
+          <p id="last-prompt-text"></p>
+        </div>
+
+        <nav class="inspector-tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="output" role="tab" aria-selected="true">Çıktı</button>
+          <button type="button" class="tab-btn" data-tab="logs" role="tab" aria-selected="false">Loglar <span id="log-count" class="count-badge">0</span></button>
+          <button type="button" class="tab-btn" data-tab="tools" role="tab" aria-selected="false">Araçlar <span id="tool-count" class="count-badge">0</span></button>
+          <button type="button" class="tab-btn" data-tab="pipeline" role="tab" aria-selected="false">Zincir</button>
+        </nav>
+
+        <div class="inspector-body">
+          <div id="tab-output" class="tab-pane active">
+            <div class="pane-toolbar">
+              <span id="inspector-meta" class="meta-note">Çalıştırma: 0</span>
+              <button id="copy-output-btn" type="button" class="ghost-btn small">Kopyala</button>
+            </div>
+            <div id="output-content" class="output-viewer empty-state">
+              Bu ajana henüz görev gönderilmedi. Alt çubuktan prompt yazıp gönderebilirsin.
+            </div>
+          </div>
+
+          <div id="tab-logs" class="tab-pane">
+            <div id="logs-list" class="log-stream empty-state">Henüz log kaydı yok.</div>
+          </div>
+
+          <div id="tab-tools" class="tab-pane">
+            <div id="tools-list" class="tool-list empty-state">Henüz araç çağrısı yapılmadı.</div>
+          </div>
+
+          <div id="tab-pipeline" class="tab-pane">
+            <div id="pipeline-detail" class="pipeline-detail empty-state">
+              Henüz zincir (pipeline) çalıştırılmadı. Alt çubuktan "Zincir (Planlama Otoritesi)" seçerek tek tıkla başlatabilirsin.
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="command-dock">
+      <form id="dispatch-form" class="dispatch-form">
+        <div class="target-picker">
+          <label for="target-select" class="sr-only">Hedef ajan</label>
+          <select id="target-select" name="target"></select>
+        </div>
+
+        <div class="prompt-wrap">
+          <label for="prompt-input" class="sr-only">Prompt girişi</label>
+          <textarea
+            id="prompt-input"
+            name="prompt"
+            rows="1"
+            placeholder="Seçili ajana veya tüm ofise görev yaz... (Enter: gönder, Shift+Enter: yeni satır)"
+          ></textarea>
+        </div>
+
+        <button id="send-btn" type="submit" class="primary-btn">Gönder</button>
+      </form>
+      <div id="toast-bar" class="toast-bar" role="status" aria-live="polite"></div>
+    </footer>
+  </div>
+
+  <div id="llm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="llm-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="llm-modal-title">API ve Çalışma Modu Ayarları</h3>
+        <button id="close-llm-modal" type="button" class="ghost-btn">Kapat</button>
+      </div>
+      <p class="modal-note">
+        API anahtarın yalnızca bu yerel sunucuda kullanılır ve tarayıcıya geri gönderilmez.
+        Anahtar boş bırakılırsa ofis otomatik olarak Demo modunda çalışır.
+      </p>
+
+      <form id="llm-config-form" class="modal-form">
+        <label class="field">
+          <span>Sağlayıcı</span>
+          <select id="llm-provider" name="provider">
+            <option value="evren">Evren API (evren-llmapi.ssyz.org.tr)</option>
+            <option value="gemini">Google Gemini (GEMINI_API_KEY)</option>
+            <option value="anthropic">Anthropic Claude (ANTHROPIC_API_KEY)</option>
+            <option value="openai">OpenAI (OPENAI_API_KEY)</option>
+            <option value="demo">Demo / Simülasyon Modu</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>API Anahtarı</span>
+          <input id="llm-api-key" name="api_key" type="password" autocomplete="off" placeholder="Anahtarını buraya yapıştır (ör. evren_...)" />
+        </label>
+
+        <label id="llm-base-url-field" class="field">
+          <span>API Base URL (Evren)</span>
+          <input id="llm-base-url" name="base_url" type="text" value="https://evren-llmapi.ssyz.org.tr" placeholder="https://evren-llmapi.ssyz.org.tr" />
+        </label>
+
+        <label class="field">
+          <span>Model (isteğe bağlı)</span>
+          <input id="llm-model" name="model" type="text" placeholder="Varsayılan: deepseek-v4.1-flash (veya glm-5.3, qwen3.8-flash-next)" />
+        </label>
+
+        <label class="checkbox-field">
+          <input id="llm-save-env" name="save_to_env" type="checkbox" />
+          <span>Bu bilgisayardaki <code>.env</code> dosyasına da kaydet</span>
+        </label>
+
+        <div class="modal-actions">
+          <button type="button" id="cancel-llm-btn" class="ghost-btn">Vazgeç</button>
+          <button type="submit" class="primary-btn">Kaydet ve Uygula</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
