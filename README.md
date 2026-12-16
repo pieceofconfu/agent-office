@@ -1,5 +1,8 @@
 # Ajan Ofisi v2 — sahne + PWA
 
+<img width="1904" height="909" alt="Screenshot 2026-12-15 132037" src="https://github.com/user-attachments/assets/712ff380-0789-47d5-823b-78c9599af5ce" />
+
+
 Ajan Ofisi'nin ikinci sürümü: kart ızgarası yerine **canvas ofis sahnesi**.
 Ajanlar masalarında gömlek/kravatla oturur, çalışırken klavye ve ekran animasyonu
 görünür; görev yokken masalarından kalkıp ofiste dolaşır, yeni görev gelince
