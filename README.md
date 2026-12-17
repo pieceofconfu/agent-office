@@ -1,52 +1,57 @@
-Python tabanlı, **2.5D izometrik görselleştirmeli** ve **Tek Otorite Planlama Ajanı** yönetiminde çalışan modüler çoklu-ajan ofis ve pipeline uygulaması.
+# Agent Office Studio — 2.5D Isometric Multi-Agent Pipeline
 
-<img width="1431" height="840" alt="image" src="https://github.com/user-attachments/assets/edebe9af-f134-4ceb-a25c-f90cd3256e02" />
+A modular Python multi-agent office and software engineering pipeline featuring a **2.5D isometric live office visualization** governed by a **Single-Authority Planning Agent**.
 
+<img width="1431" height="840" alt="Agent Office Studio 2.5D isometric visualization" src="https://github.com/user-attachments/assets/edebe9af-f134-4ceb-a25c-f90cd3256e02" />
 
-## Pipeline Mimarisi ve Yönetim İlkeleri
+---
 
-Akış: **`Prompt → Planlama Ajanı (Tek Otorite) → Seçilen Ajanlar → Test & Uyum → (Sapma varsa Planlama Revizyonu) → Açıklama (Gerekliyse) → Çıktı`**
+## Pipeline Architecture & Governance Principles
 
-1. **Tek Otorite Planlama Ajanı:** Hiçbir ajan kapsam genişletmez veya kendiliğinden iş başlatmaz; tüm aşama seçimi ve görev talimatları Planlama Ajanı'ndan çıkar.
-2. **İhtiyaca Göre Aşama Seçimi:** Planlama Ajanı başlangıç dokümantasyonunu üretir ve yalnızca gerekli ajanları seçer; atlanan aşamaların gerekçesini kaydeder.
-3. **Hata ve Sapmalarda Planlama'ya Danışma:** Test Ajanı başlangıç dokümantasyonundan sapma veya hata bulduğunda doğrudan yama yapmaz; bulguları Planlama Ajanı'na iletir (`test → planlama`) ve yalnızca Planlama'nın onayladığı aşamalar yeniden çalıştırılır (sonsuz döngüye karşı `max_revisions` korumalı).
+Execution flow: **`Prompt → Planning Agent (Single Authority) → Selected Specialist Agents → Testing & Compliance → (Planning Revision if Deviations Found) → Explanation (When Needed) → Output`**
 
-### Ofisteki Ajan Rolleri
-- **Planlama Ajanı (`planlama`):** Giriş dokümantasyonu, aşama seçimi, kök neden ve revizyon kararları.
-- **Araştırma Ajanı (`arastirma`):** Sağlayıcıdan bağımsız canlı web araması + sayfa okuması (`core/web_research.py`) ve kaynaklı rapor.
-- **Çözümleme Ajanı (`cozumleme`):** Mimari kararlar ve Backend/Frontend görev sözleşmeleri.
-- **Backend Kodlama (`kodlama_backend`) & Frontend Kodlama (`kodlama_frontend`):** Sözleşmeye bağlı, paralel çalışabilen kodlama uzmanları.
-- **Sadeleştirme Ajanı (`sadelestirme`):** Ölü kod, tekrar ve "slop" temizliği (davranışı bozmadan).
-- **Test Ajanı (`test`):** İlk dokümantasyonla uyum ve kabul ölçütü doğrulaması (`PASS` / `FAIL`).
-- **Açıklama Ajanı (`aciklama`):** Testler geçtikten sonra (Planlama Ajanı gerekli gördüğünde) yapılanları, değişen dosyaları ve kilit kod akışını 4 net başlıkta özetler; kod değiştirmez, kapsam genişletmez.
-- **Editör Ajanı (`editor`):** Bağımsız Türkçe metin düzenleme ve özetleme uzmanı.
+1. **Single-Authority Planning Agent:** No specialist agent expands scope or self-dispatches work; every stage selection and task brief originates from the Planning Agent.
+2. **On-Demand Stage Selection:** The Planning Agent drafts the initial specification and activates only the agents strictly needed for the task, logging explicit rationale for any skipped stages.
+3. **Structured Revision Loop on Failures:** When the Test Agent detects a bug or specification deviation, it never patches silently; it reports findings back to the Planning Agent (`test → planlama`), which approves targeted re-runs only for the affected stages (bounded by `max_revisions` to prevent infinite loops).
 
-## Örnek Senaryolar
+### Specialist Agent Roles
+- **Planning Agent (`planlama`):** Initial specification, stage routing, root-cause triage, and revision approvals.
+- **Research Agent (`arastirma`):** Provider-independent live web search and page fetching (`core/web_research.py`) producing sourced reports.
+- **Analysis Agent (`cozumleme`):** Architectural decisions and explicit Backend/Frontend interface contracts.
+- **Backend Coding (`kodlama_backend`) & Frontend Coding (`kodlama_frontend`):** Contract-bound coding specialists capable of running in parallel.
+- **Simplification Agent (`sadelestirme`):** Removes dead code, duplication, and bloat without changing behavior.
+- **Test Agent (`test`):** Verifies acceptance criteria and compliance against the initial specification (`PASS` / `FAIL`).
+- **Explanation Agent (`aciklama`):** After tests pass (when requested by Planning), summarizes changes, modified files, and key code flow under four concise headings without modifying code or scope.
+- **Editor Agent (`editor`):** Standalone text editing and summarization specialist.
 
-### 1. Tam Uygulama: Etiket Yazma ve Basma Uygulaması
-- **Planlama Ajanı:** Donanım (termal yazıcı ZPL/TSPL/PDF), arayüz önizleme ve doğrulama gereksinimlerini belirleyip tüm aşamaları seçer:
+---
+
+## Example Workflows
+
+### 1. Full Application: Thermal Label Authoring & Printing App
+- **Planning Agent:** Defines thermal printer protocol requirements (ZPL/TSPL/PDF), preview UI, and validation criteria, activating the full chain:
   `arastirma → cozumleme → (kodlama_backend || kodlama_frontend) → sadelestirme → test → aciklama`.
-- **Hata/Revizyon Senaryosu:** Test Ajanı geçersiz boyut veya yazıcı hata yönetiminde sapma tespit ederse `FAIL` raporuyla Planlama Ajanı'na döner; Planlama yalnızca `kodlama_backend → sadelestirme → test` revizyon turunu onaylar (araştırma ve çözümlemeyi gereksiz yere tekrarlamaz).
-- Demo modunda bu döngüyü canlı izlemek için prompta `"hata senaryosu"` ekleyebilirsin (ör. `Etiket yazma ve basma uygulaması - hata senaryosu`).
+- **Failure & Revision Loop:** If the Test Agent catches an invalid label dimension or printer error-handling gap, it returns a `FAIL` report to Planning; Planning re-runs only `kodlama_backend → sadelestirme → test` instead of repeating research and architecture.
+- To watch this revision cycle in demo mode, include `"hata senaryosu"` in your prompt.
 
-### 2. Küçük Düzeltme: Buton Rengi / Metin Güncellemesi
-- **Planlama Ajanı:** `arastirma`, `cozumleme`, `kodlama_backend` ve `aciklama` aşamalarını gerekçeli olarak **atlar**; yalnızca `kodlama_frontend → sadelestirme → test` çalıştırır.
+### 2. Small UI Fix: Button Color / Copy Update
+- **Planning Agent:** Explicitly skips `arastirma`, `cozumleme`, `kodlama_backend`, and `aciklama` with logged rationale, running only `kodlama_frontend → sadelestirme → test`.
 
-## Çalıştırma ve Test
+---
+
+## Running & Testing
 
 ```powershell
-cd D:\Projects\ajan-ofisi-studio
 python app.py
 ```
 
-- Tarayıcıda `http://127.0.0.1:8765` açılır.
-- Alt çubukta varsayılan hedef **Zincir (Planlama Otoritesi)** seçilidir; prompt yazıp **Gönder** dediğinde tüm akış 2.5D ofiste masadan masaya uçan 3D görev küpleriyle canlı izlenir.
-- Canlı LLM için sağ üstteki **Demo modu (API ekle)** düğmesinden **Evren API (`evren_...`)**, Gemini, Anthropic veya OpenAI anahtarını girebilirsin.
-- Her pipeline koşusu tüm aşama çıktıları ve `pipeline-ozeti.json` ile `outputs/pipeline-<slug>-<tarih>/` klasörüne kaydedilir.
+- Opens in the browser at `http://127.0.0.1:8765`.
+- With **Chain (Planning Authority)** selected in the bottom bar, submitting a prompt streams animated 3D task cubes from desk to desk across the 2.5D office as each specialist runs.
+- For live LLM execution, click **Demo mode (Add API)** in the top bar and provide an **Evren API (`evren_...`)**, Gemini, Anthropic, or OpenAI key.
+- Every pipeline run archives all stage outputs alongside `pipeline-ozeti.json` inside `outputs/pipeline-<slug>-<date>/`.
 
-Otomatik testler:
+Run the automated test suite:
 
 ```powershell
-cd D:\Projects\ajan-ofisi-studio
 python -m unittest discover -s tests -v
 ```
