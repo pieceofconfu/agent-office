@@ -1,158 +1,122 @@
-# Ajan Ofisi
+# Agent Office
 
-Python ile çalışan, birden çok ajanı **sanal bir ofis sahnesinde** görselleştirip
-yönettiğin yerel kontrol paneli. Promptları arayüzden yazarsın; ajanın durumu
-(Boşta / Bekliyor / Düşünüyor / Araç çalıştırıyor / Tamamladı / Hata), araç
-çağrıları, günlük ve çıktısı canlı olarak görünür.
+A local Python multi-agent control dashboard that visualizes and manages autonomous AI agents inside a **virtual office scene**. Submit prompts directly from the web UI and monitor each agent's live state (Idle / Queued / Thinking / Tool Call / Done / Error), tool invocations, logs, and generated outputs in real time.
 
-<img width="1914" height="902" alt="Screenshot 2026-12-14 204258" src="https://github.com/user-attachments/assets/8c32712c-9562-42c4-adbe-ba8de5abbb74" />
+<img width="1914" height="902" alt="Agent Office dashboard screenshot" src="https://github.com/user-attachments/assets/8c32712c-9562-42c4-adbe-ba8de5abbb74" />
 
-## Mimari
+---
 
-```
-Tarayıcı (ui/index.html)
+## Architecture
+
+```text
+Browser (ui/index.html)
    │  GET /api/state  (600 ms polling)
    │  POST /api/prompt, /api/clear
    ▼
 agent_office.py  — stdlib ThreadingHTTPServer + JSON API
    │  run_coroutine_threadsafe
    ▼
-office.py        — ajan kayıt defteri, yönlendirme, snapshot
+office.py        — agent registry, task routing, state snapshots
    │
    ▼
-agents/base.py   — BaseAgent (durum, kuyruk, worker, thread-safe snapshot)
+agents/base.py   — BaseAgent (status, queue, worker, thread-safe snapshot)
 agents/*.py      — ResearchAgent (Claude Agent SDK), PlanningAgent, EditorAgent
 ```
 
-- **UI ile ajan katmanı ayrık:** Ajanlar saf Python; UI yalnızca JSON okur.
-- **Asenkron:** Her ajanın kendi `asyncio.Queue`'su ve kalıcı worker task'i var.
-  HTTP thread'i işi `run_coroutine_threadsafe` ile asyncio döngüsüne bırakır;
-  arayüz hiç donmaz.
-- **Thread güvenliği:** Ajan durumu `RLock` ile korunur; HTTP `snapshot()` okur.
-- **Kuyruk:** Ajan meşgulken gelen prompt "Bekliyor" durumuna alınır ve sırayla
-  işlenir.
+- **Decoupled UI & Agent Layer:** Agents run purely in Python while the browser consumes JSON snapshots.
+- **Asynchronous Execution:** Each agent owns an `asyncio.Queue` and persistent worker task. The HTTP thread dispatches work via `run_coroutine_threadsafe` so the interface never freezes.
+- **Thread Safety:** Agent state is guarded by an `RLock`; HTTP endpoints read consistent `snapshot()` copies.
+- **Per-Agent Queuing:** Prompts submitted to a busy agent enter the `Queued` state and execute sequentially.
 
-### Neden yerel web arayüzü?
+### Why a Local Web Interface?
 
-PySide6 bu Python sürümünde tekerlek riski taşır; pygame-ce'de metin kutusu,
-kayan log ve panel widget'larını elle yazmak gerekir. Stdlib HTTP + tek
-HTML/CSS/JS sayfası sıfır ek GUI bağımlılığıyla ofis sahnesi, animasyonlu durum
-kartları ve panelleri en hızlı ve bakımı en kolay şekilde verir. Ajanlar yine
-tamamen Python'da çalışır; tarayıcı yalnızca görünüm katmanıdır.
+Stdlib `ThreadingHTTPServer` paired with a single self-contained HTML/CSS/JS view delivers an animated office layout, live status cards, and scrolling logs with zero heavyweight desktop GUI dependencies (such as PySide6 wheel issues or manual widget rendering in Pygame). All agent orchestration remains 100% Python.
 
-## Kurulum
+---
+
+## Installation
 
 ```powershell
-cd D:\Projects\ajan-ofisi
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-## Çalıştırma
+---
+
+## Running
 
 ```powershell
 python agent_office.py --open
-# veya
+# or
 python agent_office.py --port 8765
 ```
 
-Ardından `http://127.0.0.1:8765/` adresini aç.
+Then open `http://127.0.0.1:8765/`.
 
-| Seçenek | Açıklama |
-| --- | --- |
-| `--port` | Yerel port (varsayılan 8765) |
-| `--mode auto` | `ANTHROPIC_API_KEY` varsa canlı, yoksa demo |
-| `--mode demo` | Ağa çıkmadan simülasyon (varsayılan anahtar yoksa) |
-| `--mode live` | Gerçek Claude Agent SDK çalıştırması |
-| `--open` | Tarayıcıyı otomatik açar |
+| Flag | Description |
+| :--- | :--- |
+| `--port` | Local server port (default `8765`) |
+| `--mode auto` | Live mode when `ANTHROPIC_API_KEY` is set; otherwise demo mode |
+| `--mode demo` | Offline simulated run without network calls |
+| `--mode live` | Real execution via the Claude Agent SDK |
+| `--open` | Automatically opens the browser |
 
-### Canlı mod
+### Live Mode
 
-Hazır başlatıcı (venv + kimlik kontrolü):
+Using the included launcher (handles venv + credential verification):
 
 ```powershell
 .\run_live.ps1 --open
 ```
 
-Doğrudan:
+Or directly:
 
 ```powershell
 $env:ANTHROPIC_API_KEY = "sk-ant-..."
 python agent_office.py --mode live --open
 ```
 
-Canlı mod, `arastirma-ajani` projesindeki Agent SDK yaklaşımını kullanır:
-`ResearchAgent` yerel web araçları (`mcp__web__search`, `mcp__web__fetch`) ve
-`Write` ile gerçek rapor üretir; `PlanningAgent` verilen raporu `Read` ile okuyup
-kısa, adımlı bir başlangıç/ilerleme planı çıkarır (istenirse `python-docx` ile
-`.docx`); `EditorAgent` araçsız olarak metni düzenler.
-Canlı modda SDK yoksa/anahtar geçersizse ajan kartı **Hata** durumuna geçer ve
-günlükte nedeni görünür.
+In live mode:
+- **`ResearchAgent`** uses local MCP web tools (`mcp__web__search`, `mcp__web__fetch`) and `Write` to generate sourced Markdown reports under `workspace/reports/`.
+- **`PlanningAgent`** reads a report via `Read` and generates a step-by-step action plan under `workspace/outputs/plan-*.md` (optionally `.docx` via `python-docx`).
+- **`EditorAgent`** edits and polishes text without external tool calls under `workspace/outputs/`.
 
-#### Demo'dan canlıya geçiş kontrol listesi
+If the SDK is missing or credentials are invalid, the agent card transitions to **Error** and displays the diagnostic cause in its log panel.
 
-1. **API anahtarı** (önerilen yol): Anthropic Console → API Keys'ten bir
-   `sk-ant-...` anahtarı al. `claude.ai` abonelik girişi Agent SDK uygulamaları
-   için onaylı yol değildir.
-2. Anahtarı **aynı PowerShell oturumunda** tanımla, koda yazma:
+#### Demo-to-Live Checklist
 
+1. **API Key:** Create an `sk-ant-...` key from the Anthropic Console → API Keys.
+2. **Export in the same PowerShell session** (never hardcode keys):
    ```powershell
-   cd D:\Projects\ajan-ofisi
    .\.venv\Scripts\Activate.ps1
    $env:ANTHROPIC_API_KEY = "sk-ant-..."
    python agent_office.py --mode live --open
    ```
+   `--mode auto` detects `ANTHROPIC_API_KEY` automatically; `--mode demo` forces simulation even when a key is present.
+3. Verify the top-bar badge reads **LIVE** (`CANLI`).
+4. Smoke-test with a small prompt and verify outputs in `workspace/reports/` and `workspace/outputs/`.
+5. If `CLINotFoundError` appears, verify `claude --version` or install via `irm https://claude.ai/install.ps1 | iex`.
+6. **Turn & Model Controls:** Default turn limits are 40 (Research), 24 (Planning), and 6 (Editor). Override the model with `$env:AGENT_OFFICE_MODEL = "<model-id>"`.
 
-   `--mode auto` (varsayılan) da anahtarı görünce canlıya geçer; `--mode demo`
-   anahtar olsa bile simülasyonda tutar.
-3. Üst çubuktaki rozet **CANLI** olmalı. Değilse anahtar o süreçte görünmüyor
-   demektir (yeni terminal / farklı kullanıcı).
-4. Küçük bir promptla doğrula: Araştırma ajanında araç listesinde `WebSearch`
-   görünmeli, çıktı `workspace/reports/` altına yazılmalı. Planlama ajanına bir
-   rapor yolu verip `workspace/outputs/plan-*.md` (istenirse `.docx`) ürettiğini
-   doğrula. Editör ajanı `workspace/outputs/` altına dosya yazar.
-5. CLI bulunamazsa `claude --version` çalışıyor mu bak; `CLINotFoundError`
-   alırsan native kurulum: `irm https://claude.ai/install.ps1 | iex`.
-6. Maliyet: araştırma ajanı en fazla 40, planlama 24, editör 6 tur çalışır. Daha ucuz model
-   için `$env:AGENT_OFFICE_MODEL = "claude-sonnet-5-5"`; panelde varsa maliyet
-   görünür.
+#### Custom Anthropic-Compatible Gateways
 
-#### Mevcut özel ağ geçidiyle deneme
-
-Ortamında `ANTHROPIC_AUTH_TOKEN` ve `ANTHROPIC_BASE_URL` zaten tanımlıysa,
-auto mod bunları canlı saymaz (yalnızca `ANTHROPIC_API_KEY` arar). Zorlamak
-için `--mode live` kullan:
+If `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` are set, force live mode explicitly (since `--mode auto` checks only `ANTHROPIC_API_KEY`):
 
 ```powershell
 python agent_office.py --mode live --open
 ```
 
-SDK, Claude Code CLI'yi alt süreç olarak başlatır ve bu env değişkenlerini
-devralır. `ResearchAgent` artık sunucu taraflı `WebSearch`/`WebFetch`
-kullanmaz; arama ve sayfa getirme işini **yerel MCP araçları** yapar
-(`agents/web_tools.py`). Bu yüzden ağ geçidi modeliyle gerçek araştırma da
-çalışır. Ağ geçidi `claude-opus-5-5` yerine başka bir model sunuyorsa
-`$env:AGENT_OFFICE_MODEL = "<desteklenen-model-id>"` ayarla.
+Because `ResearchAgent` uses **local MCP web tools** (`agents/web_tools.py`) rather than server-side web tools, real web research works even through custom gateways. Set `$env:AGENT_OFFICE_MODEL` if the gateway exposes a custom model ID.
 
-**Test edilen durum (bu kurulumda):** `deepseek-v4.1-flash` ile Editör ve
-Araştırma ajanları canlı modda çalıştı. Araştırma ajanı 2 arama + 4 sayfa
-getirme yapıp kaynaklı raporu `workspace/reports/` altına yazdı; IEA sayfası
-403 döndüğünde bunu raporda "erişilemedi" olarak işaretledi.
+#### Local Web MCP Tools
 
-#### Yerel web araçları
+- `mcp__web__search`: DuckDuckGo HTML search (with lite fallback) returning titles, URLs, and snippets.
+- `mcp__web__fetch`: Downloads pages and extracts clean text (1.5 MB / 15 s limits).
+- 25-URL in-memory fetch cache with HTTP/HTTPS-only validation and private IP blocking.
+- Sites returning 403, JS-only SPAs, or PDFs are reported transparently as inaccessible in the agent's report.
 
-- `mcp__web__search`: DuckDuckGo HTML araması (lite yedekli), başlık/URL/özet.
-- `mcp__web__fetch`: URL indirir, HTML→temiz metin, 1.5 MB ve 15 sn sınırı.
-- 25 URL'lik fetch önbelleği (aynı sayfa tekrar indirilmez), http/https ve
-  özel IP engeli.
-- Sınırlar: DDG HTML yapısı değişebilir; 403/JS gerektiren siteler ve PDF
-  içeriği desteklenmez; arama kalitesi genel arama motorlarından düşüktür.
-  Ajan erişemediği kaynağı raporunda belirtir.
-
-#### Tur sınırlarını ayarlama
-
-Maliyeti sınırlamak için:
+#### Tuning Turn Limits
 
 ```powershell
 $env:AGENT_OFFICE_MODEL = "deepseek-v4.1-flash"
@@ -161,22 +125,19 @@ $env:AGENT_OFFICE_PLANNING_MAX_TURNS = "8"
 $env:AGENT_OFFICE_EDITOR_MAX_TURNS = "6"
 ```
 
-Demo modu arayüzü ve akışı test etmek içindir; üretilen raporlar açıkça
-"demo" olarak işaretlenir ve `workspace/` altına yazılır.
+---
 
-## Arayüz
+## Interface
 
-- **Ofis sahnesi:** Her ajan bir masa kartı. Kartta avatar, ad, rol, durum
-  rozeti, sıra sayısı ve son aktivite balonu var. Çalışan ajan parlar; seçili
-  masa vurgulanır.
-- **Yan panel:** Seçili ajanın son promptu, araç çağrıları, renkli günlüğü ve
-  çıktısı; "Paneli temizle" düğmesi.
-- **Gönderim:** Alt kutuya görev yaz, hedef ajanı seç (veya "Tümüne gönder"),
-  `Gönder` ya da `Ctrl+Enter`.
+- **Office Floor:** Each agent is rendered as a desk card with avatar, name, role, live status badge, queue count, and activity bubble. Active agents glow and the selected desk is highlighted.
+- **Inspector Side Panel:** Displays the selected agent's latest prompt, tool calls, color-coded logs, output preview, and a **Clear panel** button.
+- **Prompt Bar:** Write a task, target one agent or **Send to all**, and submit via the button or `Ctrl+Enter`.
 
-## Yeni ajan ekleme (adım adım)
+---
 
-1. `agents/` altında yeni bir dosya aç, örn. `agents/reminder_agent.py`:
+## Adding a Custom Agent
+
+1. Create a module under `agents/`, e.g., `agents/reminder_agent.py`:
 
    ```python
    import asyncio
@@ -184,82 +145,73 @@ Demo modu arayüzü ve akışı test etmek içindir; üretilen raporlar açıkç
 
    class ReminderAgent(BaseAgent):
        id = "reminder"
-       name = "Hatırlatıcı Ajanı"
-       role = "Görev ve tarih hatırlatma"
+       name = "Reminder Agent"
+       role = "Task and deadline reminders"
        avatar = "⏰"
        color = "#22c55e"
        allowed_tools: list[str] = []
 
        async def run_live(self, prompt: str) -> None:
-           # Gerçek iş: Agent SDK, API çağrısı veya yerel mantık.
-           self.output = f"Canlı hatırlatıcı: {prompt}"
-           self.set_status(AgentStatus.DONE, "Hatırlatıcı hazır")
+           self.output = f"Live reminder: {prompt}"
+           self.set_status(AgentStatus.DONE, "Reminder ready")
 
        async def run_demo(self, prompt: str) -> None:
-           self.set_status(AgentStatus.THINKING, "Planlanıyor")
-           self.log("Tarih ifadesi çıkarılıyor", "status")
+           self.set_status(AgentStatus.THINKING, "Planning")
+           self.log("Extracting date expression", "status")
            await asyncio.sleep(0.8)
-           self.output = f"Demo hatırlatıcı: {prompt}"
-           self.set_status(AgentStatus.DONE, "Hazır")
+           self.output = f"Demo reminder: {prompt}"
+           self.set_status(AgentStatus.DONE, "Ready")
    ```
 
-2. `agents/__init__.py` içine ekle:
+2. Register it in `agents/__init__.py` inside `build_agents()`.
+3. Restart the app — its desk card, routing option, and inspector panel appear automatically.
 
-   ```python
-   from .reminder_agent import ReminderAgent
-   # build_agents() listesine:
-   ReminderAgent(workspace=workspace, live=live),
-   ```
+---
 
-3. Uygulamayı yeniden başlat. Ajanın masası, hedef listesi ve paneli otomatik
-   oluşur; ofis düzeni ajan sayısına göre kendini düzenler.
+## Local HTTP API
 
-Gerçek model kullanacak ajanlar için `agents/research_agent.py` içindeki
-`run_live` örneğini (Agent SDK `query()`, durum güncellemeleri, araç kaydı)
-kopyalayıp kendi sistem promptunu ve araç listesini uyarlayabilirsin.
-
-## HTTP API (yerel)
-
-| Uç | Gövde | Yanıt |
-| --- | --- | --- |
+| Endpoint | Request Body | Response |
+| :--- | :--- | :--- |
 | `GET /api/state` | — | `{mode, agents:[...]}` |
-| `POST /api/prompt` | `{"agent_id":"research","prompt":"..."}` (`agent_id:"all"` olabilir) | `{"ok":true,"queued":[...]}` |
+| `POST /api/prompt` | `{"agent_id":"research","prompt":"..."}` (or `"all"`) | `{"ok":true,"queued":[...]}` |
 | `POST /api/clear` | `{"agent_id":"research"}` | `{"ok":true,"cleared":[...]}` |
 
-## Dosyalar
+---
 
-```
-ajan-ofisi/
-├── agent_office.py       # giriş noktası: asyncio döngüsü + HTTP sunucu
-├── office.py             # kayıt defteri, yönlendirme, snapshot
+## Project Layout
+
+```text
+agent-office/
+├── agent_office.py       # Entry point: asyncio loop + HTTP server
+├── office.py             # Agent registry, routing, snapshots
 ├── agents/
-│   ├── __init__.py       # ajan kayıt listesi (yeni ajan buraya)
-│   ├── base.py           # BaseAgent, AgentStatus, worker/kuyruk
-│   ├── web_tools.py      # yerel arama + fetch MCP sunucusu
-│   ├── research_agent.py # Web araştırma + rapor (Agent SDK)
-│   └── editor_agent.py   # metin düzenleme uzmanı
-├── ui/index.html         # ofis sahnesi + paneller (CSS/JS gömülü)
+│   ├── __init__.py       # Agent registration list
+│   ├── base.py           # BaseAgent, AgentStatus, worker/queue
+│   ├── web_tools.py      # Local search + fetch MCP server
+│   ├── research_agent.py # Web research + sourced reports (Agent SDK)
+│   └── editor_agent.py   # Text editing & summarization agent
+├── ui/index.html         # Office scene & inspector panels
 ├── requirements.txt
-└── workspace/            # reports/ ve outputs/ (çalışma anında oluşur)
+└── workspace/            # reports/ and outputs/ (created at runtime)
 ```
 
-## Sorun giderme
+---
 
-| Belirti | Neden / çözüm |
-| --- | --- |
-| `No module named 'claude_agent_sdk'` | Ofis, SDK'nın kurulu olmadığı sistem Python'u ile başlatılmış. Proje venv'ini kullan: `.\.venv\Scripts\python.exe agent_office.py --mode live --open` veya önce `.\.venv\Scripts\Activate.ps1`. |
-| Rozet DEMO | `--mode live` ile başlatılmamış (auto yalnızca `ANTHROPIC_API_KEY` arar). |
-| `CLINotFoundError` | Claude Code CLI yok/görünmüyor; `claude --version` kontrol et, gerekirse `irm https://claude.ai/install.ps1 \| iex`. |
-| `Not logged in · Please run /login` | CLI'ye kimlik bilgisi gitmiyor. `ANTHROPIC_API_KEY` ya da `ANTHROPIC_AUTH_TOKEN` + `ANTHROPIC_BASE_URL` tanımla. `/login` komutunu ofis promptuna değil, Claude Code CLI terminaline yaz. |
-| 401 / auth hatası | `ANTHROPIC_API_KEY` veya ağ geçidi token'ı geçersiz. |
-| Araştırma 403'te takılıyor | Site fetch'i engelliyor; ajan bir kez deneyip başka kaynağa geçmeli. Tekrar deniyorsa `AGENT_OFFICE_RESEARCH_MAX_TURNS` değerini düşür. |
+## Troubleshooting
 
-## Notlar ve sınırlar (MVP)
+| Symptom | Cause / Fix |
+| :--- | :--- |
+| `No module named 'claude_agent_sdk'` | Started with system Python instead of the project venv. Run `.\.venv\Scripts\python.exe agent_office.py --mode live --open`. |
+| Badge shows `DEMO` | Not launched with `--mode live` (auto mode checks only `ANTHROPIC_API_KEY`). |
+| `CLINotFoundError` | Claude Code CLI is missing from PATH; check `claude --version`. |
+| `Not logged in · Please run /login` | Credentials not passed to CLI; export `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` + `ANTHROPIC_BASE_URL`. |
+| `401` / Auth error | Invalid API key or gateway token. |
+| Research loops on `403` | Lower `AGENT_OFFICE_RESEARCH_MAX_TURNS` so the agent moves on to alternate sources quickly. |
 
-- Sunucu yalnızca `127.0.0.1`'e bağlanır; kimlik doğrulama yoktur. Bu makine
-  dışına açmayın.
-- Günlükler bellektedir (son 250 satır); uygulama kapanınca temizlenir.
-  Üretilen dosyalar `workspace/` altında kalır.
-- Aynı ajanın oturumu (`session_id`) canlı modda korunur; yeni promptlar
-  `resume` ile aynı bağlamda sürer.
-- maliyet bilgisi Agent SDK'dan geldiğinde panel oturum satırında gösterilir.
+---
+
+## Notes & Limits (MVP)
+
+- Binds strictly to `127.0.0.1` with no authentication; do not expose directly to the public internet.
+- Logs are kept in memory (last 250 lines) and reset on restart; generated files persist under `workspace/`.
+- Live agent sessions persist via `session_id` (`resume`) across follow-up prompts; session cost is displayed when reported by the Agent SDK.
