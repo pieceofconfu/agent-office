@@ -184,11 +184,13 @@ $env:AGENT_OFFICE_EDITOR_MAX_TURNS = "6"
 agent-office/
 ├── agent_office.py       # Entry point: asyncio loop + HTTP server
 ├── office.py             # Agent registry, routing, snapshots
+├── run_live.ps1          # Live mode launcher (venv + credential check)
 ├── agents/
 │   ├── __init__.py       # Agent registration list
 │   ├── base.py           # BaseAgent, AgentStatus, worker/queue
 │   ├── web_tools.py      # Local search + fetch MCP server
 │   ├── research_agent.py # Web research + sourced reports (Agent SDK)
+│   ├── planning.py       # Step-by-step action plans (+ optional .docx)
 │   └── editor_agent.py   # Text editing & summarization agent
 ├── ui/index.html         # Office scene & inspector panels
 ├── requirements.txt
